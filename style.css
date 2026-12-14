@@ -1,0 +1,226 @@
+/* 冷氣在哪裡
+   版面：地圖為主，清單、地點資訊、回報三個節點放在同一個底部面板（桌機改為左側欄）。
+   特色：「冷度訊號格」同時出現在地圖標記、清單與地點資訊，是整個介面唯一的主角圖示。 */
+:root {
+  --bg: #f9f9f7;
+  --surface: #ffffff;
+  --ink: #2f3250;
+  --ink-2: #646883;
+  --line: #e3e4ee;
+  --peri-100: #eceef8;
+  --peri-300: #b8bee0;
+  --peri-500: #7b84c4;
+  --peri-700: #4c5596;
+  --warm: #b4492f;
+
+  --r-s: 6px;
+  --r-m: 10px;
+  --r-l: 14px;
+  --r-xl: 20px;
+
+  --font: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --t-fast: 250ms;
+  --t-quick: 150ms;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+h1, h2, h3, p { margin: 0; }
+p, h2 { text-wrap: pretty; }
+:focus-visible { outline: 2px solid var(--peri-700); outline-offset: 2px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------- 外框 ---------- */
+.app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.map-wrap { position: relative; flex: 1; min-height: 0; isolation: isolate; }
+#map { position: absolute; inset: 0; background: #e9eaf0; }
+
+/* 底圖降低飽和度，讓標記成為最突出的資料層 */
+.leaflet-tile-pane { filter: saturate(0.3) contrast(0.96) brightness(1.04); }
+.leaflet-container { font-family: var(--font); }
+.leaflet-control-attribution { font-size: 11px; background: rgba(249, 249, 247, 0.9) !important; }
+.leaflet-control-attribution a { color: var(--peri-700); }
+.leaflet-bar { border: 1px solid var(--line) !important; border-radius: var(--r-m) !important; overflow: hidden; box-shadow: none !important; }
+.leaflet-bar a { width: 40px !important; height: 40px !important; line-height: 40px !important; color: var(--ink); }
+
+/* ---------- 地圖上的控制 ---------- */
+.topbar {
+  position: absolute; z-index: 500; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 64px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none;
+}
+.topbar > * { pointer-events: auto; }
+.brand {
+  font-size: 17px; font-weight: 700; letter-spacing: 0.02em; color: var(--peri-700);
+  background: rgba(249, 249, 247, 0.94); border: 1px solid var(--line);
+  border-radius: var(--r-m); padding: 6px 14px;
+}
+.chip {
+  min-height: 44px; padding: 0 16px; border-radius: var(--r-m);
+  border: 1px solid var(--line); background: rgba(249, 249, 247, 0.96); color: var(--peri-700);
+  font-weight: 500;
+  transition: background var(--t-quick) var(--ease), transform var(--t-quick) var(--ease);
+}
+.chip:hover { background: #fff; }
+.chip:active { transform: scale(0.97); }
+.search-here {
+  position: absolute; z-index: 500; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+  transform: translateX(-50%); background: var(--peri-700); color: #fff; border-color: var(--peri-700);
+}
+.search-here:hover { background: #3f4782; }
+.search-here[hidden] { display: none; }
+
+/* ---------- 標記：冷度訊號格 ---------- */
+.pin {
+  display: grid; place-items: center; width: 36px; height: 36px;
+  border-radius: var(--r-m); background: #fff; color: var(--peri-700);
+  border: 1.5px solid var(--peri-700);
+  transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+}
+.pin svg { width: 20px; height: 18px; }
+.pin--none { border: 1.5px dashed var(--peri-300); color: var(--peri-300); background: rgba(255, 255, 255, 0.92); }
+.pin--sel { background: var(--peri-700); color: #fff; border-color: var(--peri-700); transform: scale(1.18); }
+.leaflet-marker-icon:focus-visible .pin { outline: 2px solid var(--peri-700); outline-offset: 3px; }
+.me {
+  width: 16px; height: 16px; border-radius: 50%; background: var(--peri-700);
+  border: 3px solid #fff; box-shadow: 0 0 0 1px var(--peri-700);
+}
+
+/* ---------- 面板 ---------- */
+.sheet {
+  position: relative; z-index: 600; display: flex; flex-direction: column;
+  background: var(--bg); border-top: 1px solid var(--line);
+  border-radius: var(--r-xl) var(--r-xl) 0 0; margin-top: 0;
+  height: 46dvh; min-height: 0;
+  transition: height var(--t-fast) var(--ease);
+}
+.sheet[data-snap='peek'] { height: calc(88px + env(safe-area-inset-bottom)); }
+.sheet[data-snap='full'] { height: 84dvh; }
+.grip {
+  flex: none; display: grid; place-items: center; width: 100%; height: 28px;
+  border: 0; background: none; padding: 0;
+}
+.grip::before { content: ''; width: 40px; height: 4px; border-radius: 2px; background: var(--peri-300); }
+.view { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
+.view[hidden] { display: none; }
+
+/* ---------- 清單 ---------- */
+.sort { display: flex; gap: 8px; padding: 4px 0 12px; position: sticky; top: 0; background: var(--bg); z-index: 2; }
+.sort label { flex: 1; }
+.sort input { position: absolute; opacity: 0; pointer-events: none; }
+.sort span {
+  display: grid; place-items: center; min-height: 44px; border-radius: var(--r-m);
+  border: 1px solid var(--line); background: var(--surface); font-weight: 500; color: var(--ink-2);
+  transition: background var(--t-quick) var(--ease), color var(--t-quick) var(--ease);
+}
+.sort input:checked + span { background: var(--peri-700); border-color: var(--peri-700); color: #fff; }
+.sort input:focus-visible + span { outline: 2px solid var(--peri-700); outline-offset: 2px; }
+.status { color: var(--ink-2); font-size: 13px; padding-bottom: 8px; }
+.status strong { color: var(--ink); font-weight: 500; }
+.notice { color: var(--warm); font-size: 14px; padding-bottom: 8px; }
+
+.rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.row {
+  display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center;
+  width: 100%; min-height: 64px; padding: 10px 4px; text-align: left;
+  border: 0; border-bottom: 1px solid var(--line); background: none;
+  transition: background var(--t-quick) var(--ease);
+}
+.row:hover { background: var(--peri-100); }
+.row .glyph { display: grid; place-items: center; height: 36px; border-radius: var(--r-m); color: var(--peri-700); border: 1.5px solid var(--peri-700); background: #fff; }
+.row .glyph svg { width: 20px; height: 18px; }
+.row .glyph.none { border: 1.5px dashed var(--peri-300); color: var(--peri-300); }
+.row .name { font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
+.row .sub { font-size: 13px; color: var(--ink-2); }
+.row .side { text-align: right; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.row .side b { display: block; font-weight: 500; color: var(--ink); font-size: 14px; }
+.row .side b.hot { color: var(--warm); }
+
+.empty { padding: 24px 4px; color: var(--ink-2); }
+.empty strong { display: block; color: var(--ink); font-weight: 500; margin-bottom: 4px; }
+.foot { margin-top: 20px; font-size: 12.5px; color: var(--ink-2); display: grid; gap: 10px; }
+.link {
+  justify-self: start; min-height: 44px; padding: 0; border: 0; background: none;
+  color: var(--peri-700); text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* ---------- 地點資訊 ---------- */
+.back {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin-left: -6px; padding: 0 6px;
+  border: 0; background: none; color: var(--peri-700); font-weight: 500;
+}
+.place-name { font-size: 22px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; margin-top: 2px; }
+.place-meta { color: var(--ink-2); margin-top: 2px; }
+.meters { display: grid; gap: 18px; margin: 20px 0; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.meter-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.meter-head h3 { font-size: 14px; font-weight: 500; color: var(--ink-2); }
+.meter-head b { font-size: 17px; font-weight: 700; }
+.meter-head b.hot { color: var(--warm); }
+.meter-head b.na { font-weight: 400; color: var(--ink-2); font-size: 15px; }
+.bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px; }
+.bar i { height: 8px; border-radius: 4px; background: var(--peri-100); }
+.bar i.on { background: var(--peri-700); }
+.bar.warm i.on { background: var(--warm); }
+.meter-note { font-size: 12.5px; color: var(--ink-2); margin-top: 6px; }
+.hours { font-size: 14px; color: var(--ink-2); margin-bottom: 16px; overflow-wrap: anywhere; }
+.actions { display: grid; gap: 10px; }
+.btn {
+  display: grid; place-items: center; min-height: 48px; padding: 0 18px; border-radius: var(--r-m);
+  border: 1px solid var(--peri-700); background: var(--peri-700); color: #fff; font-weight: 700; text-decoration: none;
+  transition: background var(--t-quick) var(--ease), transform var(--t-quick) var(--ease);
+}
+.btn:hover { background: #3f4782; }
+.btn:active { transform: scale(0.97); }
+.btn.ghost { background: transparent; color: var(--peri-700); font-weight: 500; }
+.btn.ghost:hover { background: var(--peri-100); }
+details.reports { margin-top: 18px; border-top: 1px solid var(--line); }
+details.reports summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 500; color: var(--peri-700); }
+.report-item { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; display: flex; justify-content: space-between; gap: 12px; }
+.report-item span:last-child { color: var(--ink-2); white-space: nowrap; }
+.tag { font-size: 12px; border: 1px solid var(--peri-300); color: var(--peri-700); border-radius: var(--r-s); padding: 0 6px; margin-left: 6px; }
+
+/* ---------- 回報 ---------- */
+fieldset { border: 0; margin: 0 0 20px; padding: 0; }
+legend { font-size: 14px; font-weight: 500; color: var(--ink-2); padding: 0; margin-bottom: 8px; }
+.choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.choices.two { grid-template-columns: repeat(2, 1fr); }
+.choices input { position: absolute; opacity: 0; pointer-events: none; }
+.choices span {
+  display: grid; place-items: center; min-height: 52px; border-radius: var(--r-m);
+  border: 1px solid var(--line); background: var(--surface); font-weight: 500;
+  transition: background var(--t-quick) var(--ease), color var(--t-quick) var(--ease), border-color var(--t-quick) var(--ease);
+}
+.choices input:checked + span { background: var(--peri-700); border-color: var(--peri-700); color: #fff; }
+.choices input:focus-visible + span { outline: 2px solid var(--peri-700); outline-offset: 2px; }
+.optional { font-weight: 400; }
+.form-error { color: var(--warm); font-size: 14px; min-height: 22px; margin-bottom: 8px; }
+.done { display: grid; gap: 4px; padding: 12px 14px; margin: 12px 0 0; border: 1px solid var(--peri-300); background: var(--peri-100); border-radius: var(--r-m); font-size: 14px; }
+
+/* ---------- 桌機：左側欄 ---------- */
+@media (min-width: 880px) {
+  .app { flex-direction: row-reverse; }
+  .sheet, .sheet[data-snap] {
+    width: 400px; height: 100%; margin: 0; border-radius: 0; border-top: 0; border-right: 1px solid var(--line);
+  }
+  .grip { display: none; }
+  .view { padding-top: 16px; }
+  .topbar { left: 12px; right: 64px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+}
