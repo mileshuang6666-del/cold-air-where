@@ -8,6 +8,8 @@
   var DEFAULT_CENTER = { lat: 25.0478, lon: 121.517 }; // 台北車站，定位失敗時使用
   var RADIUS = 900;
   var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  var OVERPASS_TIMEOUT = 50000; // 公開 Overpass 尖峰時要 30～40 秒才回
+  var poiIndex = null; // data/poi/index.json：台灣預先抓好的地點區塊
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var $ = function (s) { return document.querySelector(s); };
@@ -334,11 +336,33 @@
   }
   function cacheKey(c) { return 'cal:poi:' + c.lat.toFixed(3) + ',' + c.lon.toFixed(3); }
 
-  async function fetchElements(c) {
+  /** 先讀 repo 內預先切好的台灣地點區塊（秒開）；不在範圍內才即時問 Overpass。 */
+  async function fetchLocal(c) {
+    if (!poiIndex) {
+      var r = await fetch('data/poi/index.json', { cache: 'no-cache' });
+      if (!r.ok) throw new Error('沒有本地資料');
+      var idx = await r.json();
+      poiIndex = { set: new Set(idx.tiles), updated: idx.updated };
+    }
+    var keys = CAL.tilesFor(c, RADIUS).filter(function (k) { return poiIndex.set.has(k); });
+    if (!keys.length) return null;
+    var parts = await Promise.all(keys.map(function (k) {
+      return fetch('data/poi/' + k + '.json').then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+    }));
+    var lim = RADIUS + 50, elements = [];
+    parts.forEach(function (rows) {
+      rows.forEach(function (row) {
+        if (CAL.distance(c, { lat: row[2], lon: row[3] }) <= lim) elements.push(CAL.unpackRow(row));
+      });
+    });
+    return { elements: elements };
+  }
+
+  async function fetchRemote(c) {
     try { var hit = sessionStorage.getItem(cacheKey(c)); if (hit) return JSON.parse(hit); } catch (e) { /* 沒有快取 */ }
     var lastErr = null;
     for (var i = 0; i < OVERPASS.length; i++) {
-      var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 18000);
+      var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, OVERPASS_TIMEOUT);
       try {
         var res = await fetch(OVERPASS[i], {
           method: 'POST', signal: ctrl.signal,
@@ -354,10 +378,18 @@
     throw lastErr || new Error('無法連線');
   }
 
+  async function fetchElements(c) {
+    try { var local = await fetchLocal(c); if (local) return local; } catch (e) { /* 改問 Overpass */ }
+    return fetchRemote(c);
+  }
+
   async function loadPlaces(c) {
     state.center = { lat: c.lat, lon: c.lon };
     state.loading = true; state.error = null;
     if (state.view === 'list') renderList();
+    var slow = setTimeout(function () {
+      if (state.loading && state.view === 'list') $('#status').textContent = '這一區要即時查詢，地點服務較慢，大約需要 30 秒…';
+    }, 6000);
     try {
       var json = await fetchElements(state.center);
       var origin = state.user || state.center;
@@ -367,6 +399,7 @@
     } catch (e) {
       state.places = []; state.loading = false; state.error = '地點服務暫時沒有回應。';
     }
+    clearTimeout(slow);
     render();
     updateSearchHere();
   }
