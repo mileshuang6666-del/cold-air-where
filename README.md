@@ -6,7 +6,7 @@
 
 ## 目前能做什麼
 
-- 取得定位，顯示附近 900 公尺內的咖啡廳與便利商店（資料來自 OpenStreetMap）
+- 取得定位，顯示附近 900 公尺內的咖啡廳與便利商店（資料來自 OpenStreetMap）。台灣的地點資料預先切好放在 `data/poi/`，打開就有；台灣以外才即時查詢 Overpass（尖峰時約 30 秒）
 - 依「最冷」「可進入」「最近」排序
 - 地點資訊：冷氣強度、人流程度、適合久坐、營業時間、用戶回報列表、Google 地圖導航連結
 - 回報現況：冷氣強度、人流程度、能不能久坐（選填）。回報只在 90 分鐘內算即時資訊，越新權重越高
@@ -25,6 +25,7 @@
 - `lib.js`：距離、回報彙總、排序（可單獨測試）
 - `app.js`：介面與資料流程。回報儲存集中在 `Store`，之後改成共用資料庫只需要替換它
 - 地圖底圖：OpenStreetMap 公開圖磚。流量大時請改用自己的圖磚服務
+- 地點資料：`tools/build-poi.mjs` 從 Overpass 抓全台咖啡廳與便利商店，切成 0.05° 區塊寫入 `data/poi/`。GitHub Actions（`.github/workflows/poi.yml`）每週一自動更新，也可以在 Actions 頁手動執行。資料 © OpenStreetMap contributors（ODbL）
 
 ## 在本機開啟
 
