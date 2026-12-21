@@ -81,21 +81,49 @@
     else map.flyTo([lat, lon], z, { duration: 0.6 });
   }
 
+  /* 圖示：同一套線條（24 格、線寬 1.75、圓角端點） */
+  var ICONS = {
+    snow: '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25L3.8 16.75M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
+    mild: '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25L3.8 16.75"/>',
+    heat: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/>',
+    full: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
+    cafe: '<path d="M5 9h11v5.5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v2.5M12.5 3.5v2.5"/>',
+    shop: '<path d="M4 9.5l1.6-5.5h12.8L20 9.5M5 12.5V20h14v-7.5"/><path d="M4 9.5a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0 2.67 2.67 0 0 0 5.33 0M10 20v-4.5h4V20"/>'
+  };
+  function icon(name) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + ICONS[name] + '</svg>';
+  }
+  /** 一個地點現在的狀態：圖示、文字、色調（c3 很冷、c2 剛好、c1 偏熱、full 客滿） */
+  function statusOf(s) {
+    if (!s || !(s.cold || s.seat)) return null;
+    if (s.seat === 1) return { tone: 'full', icon: 'full', text: '客滿' };
+    if (s.cold === 3) return { tone: 'c3', icon: 'snow', text: '很冷' };
+    if (s.cold === 2) return { tone: 'c2', icon: 'mild', text: '剛好' };
+    if (s.cold === 1) return { tone: 'c1', icon: 'heat', text: '偏熱' };
+    return { tone: 'c2', icon: 'mild', text: CAL.SEAT_LABEL[s.seat] };
+  }
+
   function renderMarkers() {
     pinLayer.clearLayers();
-    visiblePlaces().forEach(function (p) {
-      var s = state.sums.get(p.id);
-      var sel = p.id === state.selected, has = s && (s.cold || s.seat), icon;
-      if (has) {
-        var warm = s.cold === 1 || s.seat === 1;
-        icon = L.divIcon({ className: '', html: '<span class="pin' + (warm ? ' pin--warm' : '') + (sel ? ' pin--sel' : '') + '">' + bars(s.cold || 0) + '</span>', iconSize: [36, 36], iconAnchor: [18, 18] });
-      } else {
-        icon = L.divIcon({ className: '', html: '<span class="dot' + (sel ? ' dot--sel' : '') + '"></span>', iconSize: [28, 28], iconAnchor: [14, 14] });
+    var placed = [], W = 78, H = 34;
+    var list = CAL.sortPlaces(visiblePlaces(), 'best', state.sums);
+    // 選取中的排最前面，保證它拿到標籤；其餘照綜合排序，重疊的退成圓點
+    list.sort(function (a, b) { return (b.id === state.selected) - (a.id === state.selected); });
+    list.forEach(function (p, rank) {
+      var s = state.sums.get(p.id), st = statusOf(s), sel = p.id === state.selected, html, asTag = false;
+      if (st || sel) {
+        var pt = map.latLngToContainerPoint([p.lat, p.lon]);
+        asTag = sel || !placed.some(function (q) { return Math.abs(q.x - pt.x) < W && Math.abs(q.y - pt.y) < H; });
+        if (asTag) placed.push(pt);
       }
-      var title = p.name + '，' + (s && s.cold ? '冷氣' + CAL.COLD_LABEL[s.cold] : '尚無冷度回報');
-      L.marker([p.lat, p.lon], { icon: icon, title: title, alt: title, keyboard: true, riseOnHover: true, zIndexOffset: sel ? 1000 : has ? 500 : 0 })
-        .on('click', function () { openInfo(p.id); })
-        .addTo(pinLayer);
+      if (asTag && st) html = '<span class="mk mk--' + st.tone + (sel ? ' mk--sel' : '') + '">' + icon(st.icon) + '<b>' + st.text + '</b></span>';
+      else if (asTag) html = '<span class="mk mk--none mk--sel">' + icon(p.kind === 'cafe' ? 'cafe' : 'shop') + '</span>';
+      else html = '<span class="dot' + (st ? ' dot--' + st.tone : '') + '"></span>';
+      var title = p.name + '，' + (st ? st.text : '尚無回報');
+      L.marker([p.lat, p.lon], {
+        icon: L.divIcon({ className: 'mk-wrap', html: html, iconSize: [0, 0] }),
+        title: title, alt: title, keyboard: true, zIndexOffset: sel ? 2000 : asTag ? 1000 - rank : st ? 200 : 0
+      }).on('click', function () { openInfo(p.id); }).addTo(pinLayer);
     });
   }
 
@@ -172,18 +200,24 @@
   }
 
   function rowFor(p) {
-    var s = state.sums.get(p.id);
-    var glyph = el('span', { class: 'glyph' + (s && s.cold ? (s.cold === 1 || s.seat === 1 ? ' warm' : '') : ' none') });
-    glyph.innerHTML = bars(s && s.cold ? s.cold : 0);
-    var side = s
-      ? el('span', { class: 'side' }, el('b', { class: s.seat === 1 ? 'hot' : '' }, s.seat ? CAL.SEAT_LABEL[s.seat] : '冷氣' + CAL.COLD_LABEL[s.cold]), CAL.ageText(Date.now() - s.latest))
-      : el('span', { class: 'side' }, p.open == null ? '營業時間未知' : '尚無回報');
+    var s = state.sums.get(p.id), st = statusOf(s);
+    var glyph = el('span', { class: 'glyph' });
+    glyph.innerHTML = icon(p.kind === 'cafe' ? 'cafe' : 'shop');
+    var side;
+    if (st) {
+      var chip = el('span', { class: 'st st--' + st.tone });
+      chip.innerHTML = icon(st.icon) + '<b>' + st.text + '</b>';
+      var extra = (s.seat && s.seat !== 1 && s.cold ? CAL.SEAT_LABEL[s.seat] + '・' : '') + CAL.ageText(Date.now() - s.latest);
+      side = el('span', { class: 'side' }, chip, el('span', { class: 'side-note' }, extra));
+    } else {
+      side = el('span', { class: 'side' }, el('span', { class: 'side-note' }, p.open == null ? '營業時間未知' : '尚無回報'));
+    }
     var label = p.name + '，' + p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘，' + (s ? reportText(s) : '尚無回報') + (p.open == null ? '，營業時間未知' : '');
     return el('li', {},
       el('button', { type: 'button', class: 'row', 'aria-label': label, onclick: function () { openInfo(p.id); } },
         glyph,
         el('span', {}, el('span', { class: 'name' }, p.name), el('br'),
-          el('span', { class: 'sub' }, p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘（' + CAL.distText(p.dist) + '）')),
+          el('span', { class: 'sub' }, p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘・' + CAL.distText(p.dist))),
         side));
   }
 
@@ -542,6 +576,7 @@
     searchBtn.hidden = !(state.view === 'list' && !state.loading && CAL.distance({ lat: c.lat, lon: c.lng }, state.loadedCenter) > 350);
   }
   map.on('moveend', updateSearchHere);
+  map.on('zoomend', renderMarkers);
   searchBtn.addEventListener('click', function () {
     var c = map.getCenter();
     searchBtn.hidden = true;

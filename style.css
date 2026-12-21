@@ -12,6 +12,8 @@
   --peri-500: #7b84c4;
   --peri-700: #4c5596;
   --warm: #b4492f;
+  --cold-3: #3f55b8;
+  --cold-2: #7b84c4;
 
   --r-s: 6px;
   --r-m: 10px;
@@ -86,28 +88,32 @@ p, h2 { text-wrap: pretty; }
 }
 .search-here[hidden] { display: none; }
 
-/* ---------- 標記：冷度訊號格 ---------- */
-.pin {
-  display: grid; place-items: center; width: 36px; height: 36px;
-  border-radius: var(--r-m); background: #fff; color: var(--peri-700);
-  border: 1.5px solid var(--peri-700);
-  transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
+/* ---------- 標記：狀態標籤（有回報）與圓點（無回報或被擠掉） ---------- */
+.mk-wrap { width: 0 !important; height: 0 !important; }
+.mk, .dot { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); }
+.mk {
+  display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 11px 0 8px;
+  border-radius: 15px; background: #fff; color: var(--tone); white-space: nowrap;
+  font-size: 13px; line-height: 1; box-shadow: 0 1px 2px rgba(47, 50, 80, 0.16), 0 4px 12px rgba(47, 50, 80, 0.14);
+  transition: transform var(--t-fast) var(--ease), background var(--t-quick) var(--ease), color var(--t-quick) var(--ease);
 }
-.pin svg { width: 20px; height: 18px; }
-.pin--warm { color: var(--warm); border-color: var(--warm); }
-/* 尚無回報的地點：小圓點，不搶有資料的標記；觸控範圍仍有 28px */
-.dot { display: grid; place-items: center; width: 28px; height: 28px; }
+.mk svg { width: 16px; height: 16px; flex: none; }
+.mk b { font-weight: 700; color: var(--ink); }
+.mk--c3 { --tone: var(--cold-3); } .mk--c2 { --tone: var(--cold-2); }
+.mk--c1 { --tone: var(--warm); } .mk--full { --tone: var(--ink-2); }
+.mk--full b { color: var(--ink-2); }
+.mk--none { --tone: var(--peri-700); padding: 0 7px; }
+.mk--sel { background: var(--tone); color: #fff; transform: translate(-50%, -50%) scale(1.12); }
+.mk--sel b { color: #fff; }
+.mk-wrap:focus-visible .mk, .mk-wrap:focus-visible .dot { outline: 2px solid var(--peri-700); outline-offset: 3px; }
+.dot { width: 28px; height: 28px; display: grid; place-items: center; }
 .dot::before {
-  content: ''; width: 10px; height: 10px; border-radius: 50%;
-  background: var(--peri-500); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(47, 50, 80, 0.3);
-  transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+  content: ''; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--tone, var(--peri-300)); border: 2px solid #fff; box-shadow: 0 1px 2px rgba(47, 50, 80, 0.28);
 }
-.dot--sel::before { background: var(--peri-700); transform: scale(1.8); }
-.leaflet-marker-icon:focus-visible .dot::before { outline: 2px solid var(--peri-700); outline-offset: 2px; }
-.pin { box-shadow: 0 2px 6px rgba(47, 50, 80, 0.18); }
-.pin--sel { background: var(--peri-700); color: #fff; border-color: var(--peri-700); transform: scale(1.18); }
-.pin--warm.pin--sel { background: var(--warm); border-color: var(--warm); }
-.leaflet-marker-icon:focus-visible .pin { outline: 2px solid var(--peri-700); outline-offset: 3px; }
+.dot--c3 { --tone: var(--cold-3); } .dot--c2 { --tone: var(--cold-2); }
+.dot--c1 { --tone: var(--warm); } .dot--full { --tone: var(--ink-2); }
+.dot[class*='dot--']::before { width: 11px; height: 11px; }
 .me {
   width: 16px; height: 16px; border-radius: 50%; background: var(--peri-700);
   border: 3px solid #fff; box-shadow: 0 0 0 1px var(--peri-700);
@@ -149,20 +155,22 @@ p, h2 { text-wrap: pretty; }
 
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .row {
-  display: grid; grid-template-columns: 36px 1fr auto; gap: 12px; align-items: center;
+  display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center;
   width: 100%; min-height: 64px; padding: 10px 4px; text-align: left;
   border: 0; border-bottom: 1px solid var(--line); background: none;
   transition: background var(--t-quick) var(--ease);
 }
-.row .glyph { display: grid; place-items: center; height: 36px; border-radius: var(--r-m); color: var(--peri-700); border: 1.5px solid var(--peri-700); background: #fff; }
-.row .glyph svg { width: 20px; height: 18px; }
-.row .glyph.none { border-color: transparent; background: var(--peri-100); color: var(--peri-300); }
-.row .glyph.warm { color: var(--warm); border-color: var(--warm); }
+.row .glyph { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--peri-700); background: var(--peri-100); }
+.row .glyph svg { width: 20px; height: 20px; }
 .row .name { font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
 .row .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.row .side { text-align: right; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
-.row .side b { display: block; font-weight: 500; color: var(--ink); font-size: 14px; }
-.row .side b.hot { color: var(--warm); }
+.row .side { display: grid; justify-items: end; gap: 3px; white-space: nowrap; }
+.row .side-note { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.st { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px 0 7px; border-radius: 13px; font-size: 13px; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, #fff); }
+.st svg { width: 15px; height: 15px; }
+.st b { font-weight: 700; }
+.st--c3 { --tone: var(--cold-3); } .st--c2 { --tone: #5a63a8; }
+.st--c1 { --tone: var(--warm); } .st--full { --tone: var(--ink-2); }
 
 .empty { padding: 24px 4px; color: var(--ink-2); }
 .empty strong { display: block; color: var(--ink); font-weight: 500; margin-bottom: 4px; }
