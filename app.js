@@ -85,10 +85,15 @@
     pinLayer.clearLayers();
     visiblePlaces().forEach(function (p) {
       var s = state.sums.get(p.id);
-      var cls = 'pin' + (s && s.cold ? '' : ' pin--none') + (p.id === state.selected ? ' pin--sel' : '');
-      var icon = L.divIcon({ className: '', html: '<span class="' + cls + '">' + bars(s && s.cold ? s.cold : 0) + '</span>', iconSize: [36, 36], iconAnchor: [18, 18] });
+      var sel = p.id === state.selected, has = s && (s.cold || s.seat), icon;
+      if (has) {
+        var warm = s.cold === 1 || s.seat === 1;
+        icon = L.divIcon({ className: '', html: '<span class="pin' + (warm ? ' pin--warm' : '') + (sel ? ' pin--sel' : '') + '">' + bars(s.cold || 0) + '</span>', iconSize: [36, 36], iconAnchor: [18, 18] });
+      } else {
+        icon = L.divIcon({ className: '', html: '<span class="dot' + (sel ? ' dot--sel' : '') + '"></span>', iconSize: [28, 28], iconAnchor: [14, 14] });
+      }
       var title = p.name + '，' + (s && s.cold ? '冷氣' + CAL.COLD_LABEL[s.cold] : '尚無冷度回報');
-      L.marker([p.lat, p.lon], { icon: icon, title: title, alt: title, keyboard: true, riseOnHover: true })
+      L.marker([p.lat, p.lon], { icon: icon, title: title, alt: title, keyboard: true, riseOnHover: true, zIndexOffset: sel ? 1000 : has ? 500 : 0 })
         .on('click', function () { openInfo(p.id); })
         .addTo(pinLayer);
     });
@@ -168,7 +173,7 @@
 
   function rowFor(p) {
     var s = state.sums.get(p.id);
-    var glyph = el('span', { class: 'glyph' + (s && s.cold ? '' : ' none') });
+    var glyph = el('span', { class: 'glyph' + (s && s.cold ? (s.cold === 1 || s.seat === 1 ? ' warm' : '') : ' none') });
     glyph.innerHTML = bars(s && s.cold ? s.cold : 0);
     var side = s
       ? el('span', { class: 'side' }, el('b', { class: s.seat === 1 ? 'hot' : '' }, s.seat ? CAL.SEAT_LABEL[s.seat] : '冷氣' + CAL.COLD_LABEL[s.cold]), CAL.ageText(Date.now() - s.latest))

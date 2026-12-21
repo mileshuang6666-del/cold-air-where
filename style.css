@@ -28,6 +28,10 @@
 
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
+/* 手機原生感（emilkowalski/mobile-native）：去掉點擊灰閃、整頁回彈、按鈕長按選字與點擊延遲 */
+html { -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+button, a, label, [role="button"] { touch-action: manipulation; }
+button, label, .leaflet-marker-icon { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 body {
   background: var(--bg);
   color: var(--ink);
@@ -46,7 +50,7 @@ p, h2 { text-wrap: pretty; }
 }
 
 /* ---------- 外框 ---------- */
-.app { position: fixed; inset: 0; display: flex; flex-direction: column; }
+.app { position: fixed; inset: 0; height: 100dvh; display: flex; flex-direction: column; }
 .map-wrap { position: relative; flex: 1; min-height: 0; isolation: isolate; }
 #map { position: absolute; inset: 0; background: #e9eaf0; }
 
@@ -75,13 +79,11 @@ p, h2 { text-wrap: pretty; }
   font-weight: 500;
   transition: background var(--t-quick) var(--ease), transform var(--t-quick) var(--ease);
 }
-.chip:hover { background: #fff; }
 .chip:active { transform: scale(0.97); }
 .search-here {
   position: absolute; z-index: 500; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 56px);
   transform: translateX(-50%); background: var(--peri-700); color: #fff; border-color: var(--peri-700);
 }
-.search-here:hover { background: #3f4782; }
 .search-here[hidden] { display: none; }
 
 /* ---------- 標記：冷度訊號格 ---------- */
@@ -92,8 +94,19 @@ p, h2 { text-wrap: pretty; }
   transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 .pin svg { width: 20px; height: 18px; }
-.pin--none { border: 1.5px dashed var(--peri-300); color: var(--peri-300); background: rgba(255, 255, 255, 0.92); }
+.pin--warm { color: var(--warm); border-color: var(--warm); }
+/* 尚無回報的地點：小圓點，不搶有資料的標記；觸控範圍仍有 28px */
+.dot { display: grid; place-items: center; width: 28px; height: 28px; }
+.dot::before {
+  content: ''; width: 12px; height: 12px; border-radius: 50%;
+  background: var(--peri-500); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(47, 50, 80, 0.3);
+  transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
+}
+.dot--sel::before { background: var(--peri-700); transform: scale(1.6); }
+.leaflet-marker-icon:focus-visible .dot::before { outline: 2px solid var(--peri-700); outline-offset: 2px; }
+.pin { box-shadow: 0 2px 6px rgba(47, 50, 80, 0.18); }
 .pin--sel { background: var(--peri-700); color: #fff; border-color: var(--peri-700); transform: scale(1.18); }
+.pin--warm.pin--sel { background: var(--warm); border-color: var(--warm); }
 .leaflet-marker-icon:focus-visible .pin { outline: 2px solid var(--peri-700); outline-offset: 3px; }
 .me {
   width: 16px; height: 16px; border-radius: 50%; background: var(--peri-700);
@@ -104,7 +117,8 @@ p, h2 { text-wrap: pretty; }
 .sheet {
   position: relative; z-index: 600; display: flex; flex-direction: column;
   background: var(--bg); border-top: 1px solid var(--line);
-  border-radius: var(--r-xl) var(--r-xl) 0 0; margin-top: 0;
+  border-radius: var(--r-xl) var(--r-xl) 0 0; margin-top: calc(-1 * var(--r-xl));
+  box-shadow: 0 -4px 20px rgba(47, 50, 80, 0.10);
   height: 46dvh; min-height: 0;
   transition: height var(--t-fast) var(--ease);
 }
@@ -131,7 +145,7 @@ p, h2 { text-wrap: pretty; }
 .sort input:focus-visible + span { outline: 2px solid var(--peri-700); outline-offset: 2px; }
 .status { color: var(--ink-2); font-size: 13px; padding-bottom: 8px; }
 .status strong { color: var(--ink); font-weight: 500; }
-.notice { color: var(--warm); font-size: 14px; padding-bottom: 8px; }
+.notice { color: var(--ink-2); font-size: 13px; line-height: 1.5; padding: 8px 12px; margin-bottom: 10px; border-radius: var(--r-m); background: var(--peri-100); }
 
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .row {
@@ -140,12 +154,12 @@ p, h2 { text-wrap: pretty; }
   border: 0; border-bottom: 1px solid var(--line); background: none;
   transition: background var(--t-quick) var(--ease);
 }
-.row:hover { background: var(--peri-100); }
 .row .glyph { display: grid; place-items: center; height: 36px; border-radius: var(--r-m); color: var(--peri-700); border: 1.5px solid var(--peri-700); background: #fff; }
 .row .glyph svg { width: 20px; height: 18px; }
-.row .glyph.none { border: 1.5px dashed var(--peri-300); color: var(--peri-300); }
+.row .glyph.none { border-color: transparent; background: var(--peri-100); color: var(--peri-300); }
+.row .glyph.warm { color: var(--warm); border-color: var(--warm); }
 .row .name { font-weight: 500; line-height: 1.35; overflow-wrap: anywhere; }
-.row .sub { font-size: 13px; color: var(--ink-2); }
+.row .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .row .side { text-align: right; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 .row .side b { display: block; font-weight: 500; color: var(--ink); font-size: 14px; }
 .row .side b.hot { color: var(--warm); }
@@ -183,10 +197,8 @@ p, h2 { text-wrap: pretty; }
   border: 1px solid var(--peri-700); background: var(--peri-700); color: #fff; font-weight: 700; text-decoration: none;
   transition: background var(--t-quick) var(--ease), transform var(--t-quick) var(--ease);
 }
-.btn:hover { background: #3f4782; }
 .btn:active { transform: scale(0.97); }
 .btn.ghost { background: transparent; color: var(--peri-700); font-weight: 500; }
-.btn.ghost:hover { background: var(--peri-100); }
 details.reports { margin-top: 18px; border-top: 1px solid var(--line); }
 details.reports summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 500; color: var(--peri-700); }
 .report-item { padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; display: flex; justify-content: space-between; gap: 12px; }
@@ -230,3 +242,13 @@ legend { font-size: 14px; font-weight: 500; color: var(--ink-2); padding: 0; mar
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 1ms !important; animation-duration: 1ms !important; }
 }
+
+/* 只有滑鼠才有 hover，避免手機點完卡住 */
+@media (hover: hover) and (pointer: fine) {
+  .chip:hover { background: #fff; }
+  .search-here:hover { background: #3f4782; }
+  .row:hover { background: var(--peri-100); }
+  .btn:hover { background: #3f4782; }
+  .btn.ghost:hover { background: var(--peri-100); }
+}
+.row:active { background: var(--peri-100); }
