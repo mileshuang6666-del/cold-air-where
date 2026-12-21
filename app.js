@@ -7,7 +7,7 @@
   var CAL = window.CAL;
   var DEFAULT_CENTER = { lat: 25.0478, lon: 121.517 }; // 台北車站，定位失敗時使用
   var RADIUS = 900;
-  var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
   var OVERPASS_TIMEOUT = 50000; // 公開 Overpass 尖峰時要 30～40 秒才回
   var poiIndex = null; // data/poi/index.json：台灣預先抓好的地點區塊
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -401,6 +401,24 @@
   function cacheKey(c) { return 'cal:poi:' + c.lat.toFixed(3) + ',' + c.lon.toFixed(3); }
 
   /** 先讀 repo 內預先切好的台灣地點區塊（秒開）；不在範圍內才即時問 Overpass。 */
+  var demoArea = null; // data/demo-area.json：Demo 區（台北車站周邊）的固定資料，不依賴即時查詢
+  async function fetchDemo(c) {
+    if (demoArea === null) {
+      try { var r = await fetch('data/demo-area.json', { cache: 'no-cache' }); demoArea = r.ok ? await r.json() : false; } catch (e) { demoArea = false; }
+    }
+    if (!demoArea) return null;
+    var center = { lat: demoArea.center[0], lon: demoArea.center[1] };
+    if (CAL.distance(c, center) + RADIUS > demoArea.r) return null;
+    var lim = RADIUS + 50, elements = [];
+    demoArea.rows.forEach(function (x) {
+      if (CAL.distance(c, { lat: x[1], lon: x[2] }) > lim) return;
+      var tags = { name: x[4], opening_hours: x[5] };
+      if (x[3] === 'c') tags.amenity = 'cafe'; else tags.shop = 'convenience';
+      elements.push({ type: { n: 'node', w: 'way', r: 'relation' }[x[0][0]], id: x[0].slice(1), lat: x[1], lon: x[2], tags: tags });
+    });
+    return { elements: elements };
+  }
+
   async function fetchLocal(c) {
     if (!poiIndex) {
       var r = await fetch('data/poi/index.json', { cache: 'no-cache' });
@@ -443,6 +461,7 @@
   }
 
   async function fetchElements(c) {
+    try { var demo = await fetchDemo(c); if (demo) return demo; } catch (e) { /* 改用其他來源 */ }
     try { var local = await fetchLocal(c); if (local) return local; } catch (e) { /* 改問 Overpass */ }
     return fetchRemote(c);
   }
