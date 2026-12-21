@@ -263,7 +263,7 @@
       el('button', { type: 'button', class: 'row', 'aria-label': label, onclick: function () { openInfo(p.id); } },
         glyph,
         el('span', {}, el('span', { class: 'name' }, p.name), el('br'),
-          el('span', { class: 'sub' }, p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘・' + CAL.distText(p.dist))),
+          el('span', { class: 'sub' }, p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘')),
         side));
   }
 

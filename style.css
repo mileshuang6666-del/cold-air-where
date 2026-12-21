@@ -136,9 +136,9 @@ p, h2 { text-wrap: pretty; }
 .view[hidden] { display: none; }
 
 /* ---------- 清單 ---------- */
-.head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 0 12px; }
+.head { padding: 2px 0 12px; }
 .title { font-size: 26px; font-weight: 800; line-height: 1.2; }
-.status { color: var(--ink-2); font-size: 13px; text-align: right; }
+.status { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
 .status strong { color: var(--ink-2); font-weight: 400; }
 /* 分段控制：一條軌道，選中的那格是浮起的白色滑塊 */
 .sort { display: flex; gap: 2px; padding: 3px; margin-bottom: 12px; border-radius: 11px; background: #e9eaf2; position: sticky; top: 0; z-index: 2; box-shadow: 0 -6px 0 6px var(--bg), 0 6px 0 6px var(--bg); }
@@ -163,8 +163,8 @@ p, h2 { text-wrap: pretty; }
 .row .glyph svg { width: 20px; height: 20px; }
 /* 分隔線從文字起點開始，不切過圖示 */
 .row::after { content: ''; position: absolute; left: 52px; right: 0; bottom: 0; height: 1px; background: var(--line); }
-.row .name { font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-.row .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.row .name { font-size: 16px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.row .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .row .side { display: grid; justify-items: end; gap: 3px; white-space: nowrap; }
 .row .side-note { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .st { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px 0 7px; border-radius: 13px; font-size: 13px; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, #fff); }
