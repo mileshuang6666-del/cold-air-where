@@ -98,11 +98,11 @@ p, h2 { text-wrap: pretty; }
 /* 尚無回報的地點：小圓點，不搶有資料的標記；觸控範圍仍有 28px */
 .dot { display: grid; place-items: center; width: 28px; height: 28px; }
 .dot::before {
-  content: ''; width: 12px; height: 12px; border-radius: 50%;
+  content: ''; width: 10px; height: 10px; border-radius: 50%;
   background: var(--peri-500); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(47, 50, 80, 0.3);
   transition: transform var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
 }
-.dot--sel::before { background: var(--peri-700); transform: scale(1.6); }
+.dot--sel::before { background: var(--peri-700); transform: scale(1.8); }
 .leaflet-marker-icon:focus-visible .dot::before { outline: 2px solid var(--peri-700); outline-offset: 2px; }
 .pin { box-shadow: 0 2px 6px rgba(47, 50, 80, 0.18); }
 .pin--sel { background: var(--peri-700); color: #fff; border-color: var(--peri-700); transform: scale(1.18); }
@@ -222,6 +222,12 @@ legend { font-size: 14px; font-weight: 500; color: var(--ink-2); padding: 0; mar
 .form-error { color: var(--warm); font-size: 14px; min-height: 22px; margin-bottom: 8px; }
 .verdict { margin-top: 14px; padding: 12px 14px; border-radius: var(--r-m); background: var(--peri-700); color: #fff; font-weight: 700; font-size: 16px; line-height: 1.5; }
 .verdict.warm { background: var(--warm); }
+/* 前往／換一家固定在面板底部：半開時也看得到主要動作 */
+#view-info .actions.two {
+  grid-template-columns: repeat(2, 1fr); position: sticky; bottom: calc(-24px - env(safe-area-inset-bottom)); z-index: 2;
+  margin: 0 -16px 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: var(--bg); border-top: 1px solid var(--line);
+}
 .actions.two { grid-template-columns: repeat(2, 1fr); margin-bottom: 8px; }
 .arrive { display: grid; gap: 2px; padding: 12px 14px; margin: 8px 0 12px; border: 1.5px solid var(--peri-700); border-radius: var(--r-m); background: var(--surface); font-size: 15px; }
 .arrive strong { color: var(--peri-700); }
