@@ -6,29 +6,26 @@
   <meta name="theme-color" content="#f9f9f7">
   <title>冷氣在哪裡</title>
   <meta name="description" content="夏天在外面熱到不行時，快速找到附近能進去、能久坐、有冷氣的咖啡廳和便利商店。">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap">
   <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <div class="app">
     <div class="map-wrap">
       <div id="map" role="region" aria-label="附近咖啡廳與便利商店的地圖"></div>
-      <div class="topbar">
-        <h1 class="brand">冷氣在哪裡</h1>
-        <button type="button" class="chip" id="btn-locate">重新定位</button>
-      </div>
-      <button type="button" class="chip search-here" id="btn-search-here" hidden>搜尋這個區域</button>
+      <button type="button" class="search-here" id="btn-search-here" hidden>搜尋這個區域</button>
+      <button type="button" class="fab" id="btn-locate" aria-label="重新定位"></button>
     </div>
 
     <section class="sheet" id="sheet" data-snap="half" aria-label="地點">
       <button type="button" class="grip" id="grip" aria-label="展開或收合地點面板"></button>
 
       <div class="view" id="view-list">
+        <header class="head">
+          <h1 class="title">冷氣在哪裡</h1>
+          <p class="status" id="status" aria-live="polite"></p>
+        </header>
         <div class="sort" role="radiogroup" aria-label="排序方式" id="sort"></div>
-        <p class="status" id="status" aria-live="polite"></p>
         <p class="notice" id="notice" role="status" hidden></p>
         <ul class="rows" id="rows"></ul>
         <div class="foot" id="foot"></div>
@@ -42,7 +39,7 @@
   <p class="sr-only" id="map-summary" aria-live="polite"></p>
 
   <script src="vendor/leaflet.js"></script>
-  <script src="lib.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="lib.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

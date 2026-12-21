@@ -67,7 +67,8 @@
 
   /* ---------- 地圖 ---------- */
   var map = L.map('map', { zoomControl: false }).setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lon], 16);
-  L.control.zoom({ position: 'topright' }).addTo(map);
+  // 手機用兩指縮放；只有滑鼠才顯示縮放按鈕
+  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) L.control.zoom({ position: 'topright' }).addTo(map);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者'
@@ -88,6 +89,9 @@
     heat: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/>',
     full: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
     cafe: '<path d="M5 9h11v5.5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v2.5M12.5 3.5v2.5"/>',
+    locate: '<path d="M20.5 3.5L3.6 10.4l6.8 3.2 3.2 6.8z"/>',
+    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    walk: '<circle cx="13" cy="4.5" r="1.75"/><path d="M9.5 21l2-5.5-2.5-2.5 1.5-5 3 3 3 1M10.5 8L7 9.5v3M14 15.5l1.5 5.5"/>',
     shop: '<path d="M4 9.5l1.6-5.5h12.8L20 9.5M5 12.5V20h14v-7.5"/><path d="M4 9.5a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0 2.67 2.67 0 0 0 5.33 0M10 20v-4.5h4V20"/>'
   };
   function icon(name) {
@@ -143,9 +147,51 @@
     sheet.dataset.snap = snap;
     setTimeout(function () { map.invalidateSize({ animate: false }); }, 280);
   }
+  var dragged = false;
   $('#grip').addEventListener('click', function () {
+    if (dragged) { dragged = false; return; }
     setSnap(state.snap === 'half' ? 'full' : state.snap === 'full' ? 'peek' : 'half');
   });
+
+  /* 面板拖曳：跟著手指 1:1 移動，放開時依速度推算落點再吸附（peek／half／full）。桌機側欄不啟用。 */
+  (function () {
+    var d = null, SNAPS = ['peek', 'half', 'full'];
+    function px(n) { var vh = window.innerHeight; return n === 'peek' ? 96 : n === 'full' ? vh * 0.84 : vh * 0.46; }
+    function band(over, dim) { return (over * dim * 0.55) / (dim + 0.55 * Math.abs(over)); }
+    sheet.addEventListener('pointerdown', function (e) {
+      if (window.innerWidth >= 880 || !e.target.closest('.grip, .head, .info-head')) return;
+      if (e.target.closest('.close')) return;
+      d = { id: e.pointerId, y: e.clientY, h: sheet.getBoundingClientRect().height, hist: [[e.timeStamp, e.clientY]], moved: false };
+    });
+    sheet.addEventListener('pointermove', function (e) {
+      if (!d || e.pointerId !== d.id) return;
+      var dy = d.y - e.clientY;
+      if (!d.moved) {
+        if (Math.abs(dy) < 8) return;
+        d.moved = true; sheet.classList.add('dragging');
+        try { sheet.setPointerCapture(d.id); } catch (err) { /* 指標已釋放 */ }
+      }
+      var lo = px('peek'), hi = px('full'), h = d.h + dy;
+      if (h > hi) h = hi + band(h - hi, window.innerHeight); else if (h < lo) h = lo + band(h - lo, lo);
+      sheet.style.height = h + 'px';
+      d.hist.push([e.timeStamp, e.clientY]); if (d.hist.length > 5) d.hist.shift();
+    });
+    function end(e) {
+      if (!d || e.pointerId !== d.id) return;
+      var moved = d.moved, hist = d.hist; d = null;
+      if (!moved) return;
+      dragged = true; setTimeout(function () { dragged = false; }, 350);
+      var a = hist[0], b = hist[hist.length - 1], dt = b[0] - a[0];
+      var v = dt > 0 ? (a[1] - b[1]) / dt * 1000 : 0; // 向上為正，px/s
+      var landing = sheet.getBoundingClientRect().height + (v / 1000) * 0.99 / (1 - 0.99);
+      var best = SNAPS[0];
+      SNAPS.forEach(function (n) { if (Math.abs(px(n) - landing) < Math.abs(px(best) - landing)) best = n; });
+      sheet.classList.remove('dragging'); sheet.style.height = '';
+      setSnap(best);
+    }
+    sheet.addEventListener('pointerup', end);
+    sheet.addEventListener('pointercancel', end);
+  })();
 
   function showView(name) {
     state.view = name;
@@ -296,14 +342,21 @@
     var v = verdict(p, s);
     var age = s ? CAL.ageText(Date.now() - s.latest) + '回報' : null;
 
-    box.appendChild(el('button', { type: 'button', class: 'back', onclick: backToList }, '‹ 回到清單'));
-    box.appendChild(el('h2', { class: 'place-name', tabindex: '-1' }, p.name));
-    box.appendChild(el('p', { class: 'place-meta' }, p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘（' + CAL.distText(p.dist) + '），' + (p.open === true ? '營業中' : '營業時間未知')));
+    var closeBtn = el('button', { type: 'button', class: 'close', 'aria-label': '回到清單', onclick: backToList });
+    closeBtn.innerHTML = icon('close');
+    box.appendChild(el('header', { class: 'info-head' },
+      el('div', {},
+        el('h2', { class: 'place-name', tabindex: '-1' }, p.name),
+        el('p', { class: 'place-meta' }, p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘・' + CAL.distText(p.dist) + '・' + (p.open === true ? '營業中' : '營業時間未知'))),
+      closeBtn));
     if (state.justReported) box.appendChild(el('p', { class: 'done', role: 'status' }, '已收到你的回報。', el('span', {}, '它會在 90 分鐘內影響這裡的排序。')));
     if (state.infoNote) box.appendChild(el('p', { class: 'done', role: 'status' }, state.infoNote));
 
     // 結論
-    box.appendChild(el('p', { class: 'verdict' + (v.warm ? ' warm' : '') }, v.text));
+    var st0 = statusOf(s), vEl = el('p', { class: 'verdict verdict--' + (st0 ? st0.tone : 'none') });
+    vEl.innerHTML = icon(st0 ? st0.icon : (p.kind === 'cafe' ? 'cafe' : 'shop'));
+    vEl.appendChild(el('span', {}, v.text));
+    box.appendChild(vEl);
 
     // 證據
     box.appendChild(el('div', { class: 'meters' },
@@ -314,7 +367,7 @@
     // 決策
     var nav = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + p.lat + ',' + p.lon;
     box.appendChild(el('div', { class: 'actions two' },
-      el('a', { class: 'btn', href: nav, target: '_blank', rel: 'noopener', onclick: function () { startTrip(p.id); } }, '前往'),
+      (function () { var a = el('a', { class: 'btn', href: nav, target: '_blank', rel: 'noopener', onclick: function () { startTrip(p.id); } }); a.innerHTML = icon('walk'); a.appendChild(el('span', {}, '前往')); return a; })(),
       el('button', { type: 'button', class: 'btn ghost', onclick: backToList }, '換一家')));
 
     // 細節
@@ -582,6 +635,7 @@
     searchBtn.hidden = true;
     loadPlaces({ lat: c.lat, lon: c.lng });
   });
+  $('#btn-locate').innerHTML = icon('locate');
   $('#btn-locate').addEventListener('click', locate);
 
   document.addEventListener('keydown', function (e) {
