@@ -3,8 +3,8 @@
   'use strict';
 
   var TTL = 90 * 60 * 1000; // 回報作為「即時資訊」的有效時間：90 分鐘
-  var COLD_LABEL = { 3: '很冷', 2: '剛好', 1: '溫暖' };
-  var CROWD_LABEL = { 3: '空曠', 2: '正常', 1: '擁擠' };
+  var COLD_LABEL = { 3: '很冷', 2: '剛好', 1: '偏熱' };
+  var SEAT_LABEL = { 3: '有位子', 2: '位子不多', 1: '客滿' };
 
   function distance(a, b) {
     var R = 6371000, rad = Math.PI / 180;
@@ -18,40 +18,117 @@
 
   function levelOf(avg) { return avg >= 2.5 ? 3 : avg >= 1.75 ? 2 : 1; }
 
-  /** 彙總一個地點的有效回報；越新的回報權重越高。沒有有效回報時回傳 null。 */
+  /** 彙總一個地點的有效回報；越新的回報權重越高。冷度與空位分開計算（「進不去」只回報空位）。沒有有效回報時回傳 null。 */
   function summarize(reports, now) {
-    var w = 0, cs = 0, rs = 0, sitYes = 0, sitN = 0, count = 0, latest = 0;
+    var cw = 0, cs = 0, sw = 0, ss = 0, count = 0, latest = 0;
     reports.forEach(function (r) {
       var age = now - r.t;
       if (age < 0 || age > TTL) return;
       var wt = 1 - 0.5 * (age / TTL);
-      w += wt; cs += r.cold * wt; rs += r.crowd * wt; count++;
+      var seat = r.seat != null ? r.seat : r.crowd;
+      if (r.cold != null) { cw += wt; cs += r.cold * wt; }
+      if (seat != null) { sw += wt; ss += seat * wt; }
+      count++;
       if (r.t > latest) latest = r.t;
-      if (r.sit === true || r.sit === false) { sitN++; if (r.sit) sitYes++; }
     });
     if (!count) return null;
     return {
       count: count, latest: latest,
-      coldAvg: cs / w, cold: levelOf(cs / w),
-      crowdAvg: rs / w, crowd: levelOf(rs / w),
-      sit: sitN ? sitYes / sitN >= 0.5 : null, sitCount: sitN
+      coldAvg: cw ? cs / cw : null, cold: cw ? levelOf(cs / cw) : null,
+      seatAvg: sw ? ss / sw : null, seat: sw ? levelOf(ss / sw) : null
     };
   }
 
-  /** mode: 'near' 最近、'cold' 最冷、'enter' 最可進去。有回報的排前面，無回報的依距離排後面。 */
+  /* ---------- 營業時間（OpenStreetMap opening_hours 常見寫法） ---------- */
+  var DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+  function dayList(spec) {
+    var out = [];
+    spec.split(',').forEach(function (part) {
+      var m = part.trim().match(/^(Mo|Tu|We|Th|Fr|Sa|Su)(?:-(Mo|Tu|We|Th|Fr|Sa|Su))?$/);
+      if (!m) { out = null; return; }
+      if (out === null) return;
+      var a = DAYS.indexOf(m[1]), b = m[2] ? DAYS.indexOf(m[2]) : a;
+      for (var i = a; ; i = (i + 1) % 7) { out.push(i); if (i === b) break; }
+    });
+    return out;
+  }
+  function mins(t) { var m = t.match(/^(\d{1,2}):(\d{2})$/); return m ? +m[1] * 60 + +m[2] : null; }
+
+  /** 回傳 true（營業中）、false（未營業）或 null（無資料或看不懂的寫法，一律當「營業時間未知」）。 */
+  function openState(hours, date) {
+    if (!hours) return null;
+    var h = hours.trim();
+    if (h === '24/7') return true;
+    var day = date.getDay(), prev = (day + 6) % 7, now = date.getHours() * 60 + date.getMinutes();
+    var result = null, understood = false;
+    var rules = h.split(';');
+    for (var i = 0; i < rules.length; i++) {
+      var r = rules[i].trim();
+      if (!r) continue;
+      if (/^PH\b/.test(r)) continue;
+      var m = r.match(/^((?:Mo|Tu|We|Th|Fr|Sa|Su)[A-Za-z,\- ]*?)\s+(.+)$/);
+      var days = [0, 1, 2, 3, 4, 5, 6], times = r;
+      if (m) { days = dayList(m[1].replace(/\s/g, '')); times = m[2].trim(); }
+      if (!days) return null;
+      if (/^(off|closed)$/i.test(times)) {
+        understood = true;
+        if (days.indexOf(day) >= 0) result = false;
+        continue;
+      }
+      var ranges = times.split(',');
+      var openNow = false;
+      for (var j = 0; j < ranges.length; j++) {
+        var t = ranges[j].trim().split('-');
+        if (t.length !== 2) return null;
+        var a = mins(t[0]), b = mins(t[1].replace('+', ''));
+        if (a == null || b == null) return null;
+        if (b <= a) {
+          if ((days.indexOf(day) >= 0 && now >= a) || (days.indexOf(prev) >= 0 && now < b)) openNow = true;
+        } else if (days.indexOf(day) >= 0 && now >= a && now < b) openNow = true;
+      }
+      understood = true;
+      if (days.indexOf(day) >= 0 || (days.indexOf(prev) >= 0 && openNow)) result = openNow; // 後面的規則覆蓋前面的
+    }
+    if (!understood) return null;
+    return result === null ? false : result;
+  }
+
+  /** 綜合排序的分數（越小越前面）：以距離為主，有近期回報時「很冷、有位子」往前，「偏熱、客滿」往後。 */
+  function bestScore(p, s) {
+    var v = p.dist;
+    if (s) {
+      if (s.cold === 3) v -= 300; else if (s.cold === 1) v += 300;
+      if (s.seat === 3) v -= 200; else if (s.seat === 1) v += 1500; // 客滿＝進不去，排到最後
+    }
+    if (p.open == null) v += 150; // 營業時間未知，稍微往後
+    return v;
+  }
+
+  /** mode: 'best' 綜合、'near' 最近、'cold' 最冷、'enter' 最可進去。有該項回報的排前面，其餘依距離。 */
   function sortPlaces(places, mode, sums) {
     var arr = places.slice();
     arr.sort(function (a, b) {
       if (mode === 'near') return a.dist - b.dist;
       var sa = sums.get(a.id), sb = sums.get(b.id);
-      if (!sa && !sb) return a.dist - b.dist;
-      if (!sa) return 1;
-      if (!sb) return -1;
-      var key = mode === 'cold' ? 'coldAvg' : 'crowdAvg';
-      var d = sb[key] - sa[key];
+      if (mode === 'best') return bestScore(a, sa) - bestScore(b, sb);
+      var key = mode === 'cold' ? 'coldAvg' : 'seatAvg';
+      var va = sa ? sa[key] : null, vb = sb ? sb[key] : null;
+      if (va == null && vb == null) return a.dist - b.dist;
+      if (va == null) return 1;
+      if (vb == null) return -1;
+      var d = vb - va;
       return Math.abs(d) > 1e-6 ? d : a.dist - b.dist;
     });
     return arr;
+  }
+
+  /** 「進不去」時推薦的下一家：綜合排序第一名，排除剛剛那家與已回報客滿的地點。 */
+  function nextBest(places, excludeId, sums) {
+    var list = sortPlaces(places.filter(function (p) {
+      var s = sums.get(p.id);
+      return p.id !== excludeId && !(s && s.seat === 1);
+    }), 'best', sums);
+    return list[0] || null;
   }
 
   function ageText(ms) {
@@ -123,8 +200,19 @@
     return { type: r[0], id: r[1], lat: r[2], lon: r[3], tags: tags };
   }
 
+
+  /** 兩個店名是否像同一家（Cool Map 與 OpenStreetMap 的寫法常不同）。 */
+  var BRANDS = [/7-?eleven|7-11|統一超商|小七/i, /全家|familymart/i, /萊爾富|hi-?life/i, /ok ?(mart|超商)|^ok/i, /星巴克|starbucks/i, /路易莎|louisa/i, /cama/i, /85度c|85°c/i];
+  function sameBrand(a, b) {
+    a = String(a || '').toLowerCase().replace(/\s/g, ''); b = String(b || '').toLowerCase().replace(/\s/g, '');
+    if (!a || !b) return false;
+    if (a.indexOf(b) >= 0 || b.indexOf(a) >= 0) return true;
+    for (var i = 0; i < BRANDS.length; i++) if (BRANDS[i].test(a) && BRANDS[i].test(b)) return true;
+    return false;
+  }
+
   var api = {
-    TTL: TTL, COLD_LABEL: COLD_LABEL, CROWD_LABEL: CROWD_LABEL,
+    TTL: TTL, COLD_LABEL: COLD_LABEL, SEAT_LABEL: SEAT_LABEL, openState: openState, nextBest: nextBest, sameBrand: sameBrand,
     distance: distance, walkMin: walkMin, levelOf: levelOf, summarize: summarize,
     sortPlaces: sortPlaces, ageText: ageText, distText: distText, parsePlaces: parsePlaces,
     TILE_STEP: TILE_STEP, tileKey: tileKey, tilesFor: tilesFor, packElement: packElement, unpackRow: unpackRow

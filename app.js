@@ -61,7 +61,7 @@
   /* ---------- 狀態 ---------- */
   var state = {
     center: DEFAULT_CENTER, loadedCenter: DEFAULT_CENTER, user: null,
-    places: [], sums: new Map(), sort: 'near', selected: null,
+    places: [], sums: new Map(), sort: 'best', selected: null, arrival: false,
     view: 'list', snap: 'half', loading: true, error: null, notice: '', justReported: false
   };
 
@@ -83,11 +83,11 @@
 
   function renderMarkers() {
     pinLayer.clearLayers();
-    state.places.forEach(function (p) {
+    visiblePlaces().forEach(function (p) {
       var s = state.sums.get(p.id);
-      var cls = 'pin' + (s ? '' : ' pin--none') + (p.id === state.selected ? ' pin--sel' : '');
-      var icon = L.divIcon({ className: '', html: '<span class="' + cls + '">' + bars(s ? s.cold : 0) + '</span>', iconSize: [36, 36], iconAnchor: [18, 18] });
-      var title = p.name + '，' + (s ? '冷氣' + CAL.COLD_LABEL[s.cold] : '尚無回報');
+      var cls = 'pin' + (s && s.cold ? '' : ' pin--none') + (p.id === state.selected ? ' pin--sel' : '');
+      var icon = L.divIcon({ className: '', html: '<span class="' + cls + '">' + bars(s && s.cold ? s.cold : 0) + '</span>', iconSize: [36, 36], iconAnchor: [18, 18] });
+      var title = p.name + '，' + (s && s.cold ? '冷氣' + CAL.COLD_LABEL[s.cold] : '尚無冷度回報');
       L.marker([p.lat, p.lon], { icon: icon, title: title, alt: title, keyboard: true, riseOnHover: true })
         .on('click', function () { openInfo(p.id); })
         .addTo(pinLayer);
@@ -122,9 +122,10 @@
     updateSearchHere();
   }
 
-  function openInfo(id, keepNote) {
+  function openInfo(id, keepNote, note) {
     state.selected = id;
     if (!keepNote) state.justReported = false;
+    state.infoNote = note || '';
     showView('info');
     render();
     var p = placeById(id);
@@ -135,15 +136,19 @@
   function backToList() {
     state.selected = null;
     state.justReported = false;
+    state.infoNote = '';
     showView('list');
     render();
   }
-  function openReport() { showView('report'); renderReport(); var f = $('#view-report .place-name'); if (f) f.focus({ preventScroll: true }); }
+  function openReport(arrival) { state.arrival = !!arrival; showView('report'); renderReport(); var f = $('#view-report .place-name'); if (f) f.focus({ preventScroll: true }); }
 
   function placeById(id) { return state.places.filter(function (p) { return p.id === id; })[0]; }
 
   /* ---------- 清單 ---------- */
-  var SORTS = [['cold', '最冷'], ['enter', '可進入'], ['near', '最近']];
+  /** 地圖層的第一層篩選：未營業、官方資料標示沒有冷氣的地點不顯示；營業時間未知的照樣顯示並標示。 */
+  function visiblePlaces() { return state.places.filter(function (p) { return p.open !== false && p.ac !== false; }); }
+
+  var SORTS = [['best', '綜合'], ['cold', '最冷'], ['enter', '最可進去'], ['near', '最近']];
   function buildSort() {
     var box = $('#sort');
     SORTS.forEach(function (s) {
@@ -154,15 +159,21 @@
     });
   }
 
+  function reportText(s) {
+    var parts = [];
+    if (s.cold) parts.push('冷氣' + CAL.COLD_LABEL[s.cold]);
+    if (s.seat) parts.push(CAL.SEAT_LABEL[s.seat]);
+    return parts.join('，');
+  }
+
   function rowFor(p) {
     var s = state.sums.get(p.id);
-    var glyph = el('span', { class: 'glyph' + (s ? '' : ' none') });
-    glyph.innerHTML = bars(s ? s.cold : 0);
+    var glyph = el('span', { class: 'glyph' + (s && s.cold ? '' : ' none') });
+    glyph.innerHTML = bars(s && s.cold ? s.cold : 0);
     var side = s
-      ? el('span', { class: 'side' }, el('b', { class: s.crowd === 1 ? 'hot' : '' }, '人流' + CAL.CROWD_LABEL[s.crowd]), CAL.ageText(Date.now() - s.latest))
-      : el('span', { class: 'side' }, '尚無回報');
-    var label = p.name + '，' + p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘，' +
-      (s ? '冷氣' + CAL.COLD_LABEL[s.cold] + '，人流' + CAL.CROWD_LABEL[s.crowd] : '尚無回報');
+      ? el('span', { class: 'side' }, el('b', { class: s.seat === 1 ? 'hot' : '' }, s.seat ? CAL.SEAT_LABEL[s.seat] : '冷氣' + CAL.COLD_LABEL[s.cold]), CAL.ageText(Date.now() - s.latest))
+      : el('span', { class: 'side' }, p.open == null ? '營業時間未知' : '尚無回報');
+    var label = p.name + '，' + p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘，' + (s ? reportText(s) : '尚無回報') + (p.open == null ? '，營業時間未知' : '');
     return el('li', {},
       el('button', { type: 'button', class: 'row', 'aria-label': label, onclick: function () { openInfo(p.id); } },
         glyph,
@@ -187,13 +198,15 @@
       return;
     }
 
-    var sorted = CAL.sortPlaces(state.places, state.sort, state.sums);
-    var reported = state.places.filter(function (p) { return state.sums.get(p.id); }).length;
+    var shown = visiblePlaces();
+    var hidden = state.places.length - shown.length;
+    var sorted = CAL.sortPlaces(shown, state.sort, state.sums);
+    var reported = shown.filter(function (p) { return state.sums.get(p.id); }).length;
     status.replaceChildren(
-      el('span', {}, '附近 '), el('strong', {}, state.places.length + ' 個地點'), el('span', {}, '，其中 '),
-      el('strong', {}, reported + ' 個'), el('span', {}, '有 90 分鐘內的回報'));
-    if (!state.places.length) {
-      rows.appendChild(el('li', { class: 'empty' }, el('strong', {}, '這個範圍找不到咖啡廳或便利商店'), '把地圖移到別的地方，再按「搜尋這個區域」。'));
+      el('span', {}, '附近 '), el('strong', {}, shown.length + ' 個地點'), el('span', {}, '，其中 '),
+      el('strong', {}, reported + ' 個'), el('span', {}, '有 90 分鐘內的回報' + (hidden ? '（另有 ' + hidden + ' 個未營業，已隱藏）' : '')));
+    if (!shown.length) {
+      rows.appendChild(el('li', { class: 'empty' }, el('strong', {}, '這個範圍找不到營業中的咖啡廳或便利商店'), '把地圖移到別的地方，再按「搜尋這個區域」。'));
     }
     sorted.forEach(function (p) { rows.appendChild(rowFor(p)); });
 
@@ -201,16 +214,16 @@
       ? el('button', { type: 'button', class: 'link', onclick: function () { Store.clearDemo(); render(); } }, '清除範例回報')
       : el('button', { type: 'button', class: 'link', onclick: addDemo }, '載入範例回報（僅供展示排序效果）');
     foot.replaceChildren(
-      el('p', {}, '地點資料來自 OpenStreetMap。回報只存在這台裝置的瀏覽器，尚未與其他人共用，也不保證營業時間與冷氣狀況。'),
-      state.places.length ? demoBtn : null);
+      el('p', {}, '地點資料來自 OpenStreetMap' + (coolmap ? '，冷氣與座位資訊來自環境部 Cool Map 開放資料' : '') + '。回報只存在這台裝置的瀏覽器，尚未與其他人共用，也不保證營業時間與冷氣狀況。'),
+      shown.length ? demoBtn : null);
 
-    var near = CAL.sortPlaces(state.places, 'near', state.sums)[0];
-    $('#map-summary').textContent = state.places.length
-      ? '地圖上有 ' + state.places.length + ' 個地點，最近的是' + near.name + '，約 ' + CAL.distText(near.dist) + '。完整清單在地圖下方。'
-      : '這個範圍沒有找到地點。';
+    var near = CAL.sortPlaces(shown, 'near', state.sums)[0];
+    $('#map-summary').textContent = shown.length
+      ? '地圖上有 ' + shown.length + ' 個地點，最近的是' + near.name + '，約 ' + CAL.distText(near.dist) + '。完整清單在地圖下方。'
+      : '這個範圍沒有找到營業中的地點。';
   }
 
-  /* ---------- 地點資訊 ---------- */
+  /* ---------- 地點資訊：結論 → 證據 → 細節 ---------- */
   function meter(title, valueText, filled, warm, noteText, na) {
     var head = el('div', { class: 'meter-head' }, el('h3', {}, title), el('b', { class: (warm ? 'hot' : '') + (na ? ' na' : '') }, valueText));
     var box = el('div', {}, head);
@@ -223,50 +236,105 @@
     return box;
   }
 
+  /** 一句話結論：使用者在高溫下只看這一行也能決定要不要去。 */
+  function verdict(p, s) {
+    if (s && s.seat === 1) return { text: '剛剛有人回報客滿，建議換一家', warm: true };
+    if (s && s.cold === 1) return { text: '回報說冷氣偏熱，建議換一家', warm: true };
+    if (s && s.cold === 3 && s.seat === 3) return { text: '很冷、有位子，建議前往', warm: false };
+    if (s && s.cold === 3) return { text: '很冷，可以前往', warm: false };
+    if (s && s.seat === 3) return { text: '有位子，可以前往', warm: false };
+    if (s) return { text: '狀況普通，近的話可以去', warm: false };
+    if (p.ac === true) return { text: '官方資料標示有冷氣，還沒有人回報現況', warm: false };
+    return { text: '還沒有人回報，先看距離與營業時間', warm: false };
+  }
+
   function renderInfo() {
     var box = $('#view-info'), p = placeById(state.selected);
     box.replaceChildren();
     if (!p) { box.appendChild(el('p', { class: 'empty' }, '找不到這個地點，請回到清單。')); return; }
     var s = state.sums.get(p.id);
     var all = Store.list(p.id).sort(function (a, b) { return b.t - a.t; });
+    var v = verdict(p, s);
+    var age = s ? CAL.ageText(Date.now() - s.latest) + '回報' : null;
 
-    var sitText = !s || s.sit == null ? '尚無回報' : s.sit ? '可以久坐' : '不適合久坐';
-    var meters = el('div', { class: 'meters' },
-      meter('冷氣強度', s ? CAL.COLD_LABEL[s.cold] : '尚無回報', s ? s.cold : 0, false, null, !s),
-      meter('人流程度', s ? CAL.CROWD_LABEL[s.crowd] : '尚無回報', s ? 4 - s.crowd : 0, s && s.crowd === 1, null, !s),
-      meter('適合久坐', sitText, null, s && s.sit === false, s && s.sitCount ? s.sitCount + ' 則回報提到座位' : null, !s || s.sit == null));
+    box.appendChild(el('button', { type: 'button', class: 'back', onclick: backToList }, '‹ 回到清單'));
+    box.appendChild(el('h2', { class: 'place-name', tabindex: '-1' }, p.name));
+    box.appendChild(el('p', { class: 'place-meta' }, p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘（' + CAL.distText(p.dist) + '），' + (p.open === true ? '營業中' : '營業時間未知')));
+    if (state.justReported) box.appendChild(el('p', { class: 'done', role: 'status' }, '已收到你的回報。', el('span', {}, '它會在 90 分鐘內影響這裡的排序。')));
+    if (state.infoNote) box.appendChild(el('p', { class: 'done', role: 'status' }, state.infoNote));
 
+    // 結論
+    box.appendChild(el('p', { class: 'verdict' + (v.warm ? ' warm' : '') }, v.text));
+
+    // 證據
+    box.appendChild(el('div', { class: 'meters' },
+      meter('冷氣強度', s && s.cold ? CAL.COLD_LABEL[s.cold] : '尚無回報', s && s.cold ? s.cold : 0, s && s.cold === 1, s && s.cold ? age : null, !(s && s.cold)),
+      meter('空位', s && s.seat ? CAL.SEAT_LABEL[s.seat] : '尚無回報', s && s.seat ? s.seat : 0, s && s.seat === 1, s && s.seat ? age : null, !(s && s.seat)),
+      meter('冷氣、座位（官方）', p.coolmap ? (p.ac ? '有冷氣' : '無冷氣') + '，' + (p.seats ? '有座位' : '座位未標示') : '尚無官方資料', null, false, p.coolmap ? '環境部 Cool Map' : null, !p.coolmap)));
+
+    // 決策
+    var nav = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + p.lat + ',' + p.lon;
+    box.appendChild(el('div', { class: 'actions two' },
+      el('a', { class: 'btn', href: nav, target: '_blank', rel: 'noopener', onclick: function () { startTrip(p.id); } }, '前往'),
+      el('button', { type: 'button', class: 'btn ghost', onclick: backToList }, '換一家')));
+
+    // 細節
+    box.appendChild(el('p', { class: 'hours' }, '營業時間：' + (p.hours || '地圖資料未提供') + '。' + (s ? '共 ' + s.count + ' 則有效回報。' : '回報 90 分鐘後失效。')));
     var reportList = el('details', { class: 'reports' }, el('summary', {}, '用戶回報列表（' + all.length + '）'));
     if (!all.length) reportList.appendChild(el('p', { class: 'meter-note' }, '還沒有人回報這裡的狀況。'));
     all.slice(0, 12).forEach(function (r) {
-      var sit = r.sit === true ? '，可久坐' : r.sit === false ? '，不適合久坐' : '';
       var expired = Date.now() - r.t > CAL.TTL;
       reportList.appendChild(el('div', { class: 'report-item' },
-        el('span', {}, '冷氣' + CAL.COLD_LABEL[r.cold] + '，人流' + CAL.CROWD_LABEL[r.crowd] + sit, r.demo ? el('span', { class: 'tag' }, '範例') : null),
+        el('span', {}, reportText({ cold: r.cold, seat: r.seat != null ? r.seat : r.crowd }), r.demo ? el('span', { class: 'tag' }, '範例') : null),
         el('span', {}, CAL.ageText(Date.now() - r.t) + (expired ? '（已過期）' : ''))));
     });
-
-    var nav = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + p.lat + ',' + p.lon;
-    box.appendChild(el('button', { type: 'button', class: 'back', onclick: backToList }, '‹ 回到清單'));
-    box.appendChild(el('h2', { class: 'place-name', tabindex: '-1' }, p.name));
-    box.appendChild(el('p', { class: 'place-meta' }, p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘（' + CAL.distText(p.dist) + '）'));
-    if (state.justReported) box.appendChild(el('p', { class: 'done', role: 'status' }, '已收到你的回報。', el('span', {}, '它會在 90 分鐘內影響這裡的排序。')));
-    box.appendChild(meters);
-    box.appendChild(el('p', { class: 'hours' }, '營業時間：' + (p.hours || '地圖資料未提供') + '。' + (s ? '共 ' + s.count + ' 則有效回報，最新是' + CAL.ageText(Date.now() - s.latest) + '。' : '回報 90 分鐘後失效。')));
-    box.appendChild(el('div', { class: 'actions' },
-      el('button', { type: 'button', class: 'btn', onclick: openReport }, '我在這裡，回報現況'),
-      el('a', { class: 'btn ghost', href: nav, target: '_blank', rel: 'noopener' }, '用 Google 地圖導航')));
     box.appendChild(reportList);
+    box.appendChild(el('button', { type: 'button', class: 'link', onclick: function () { openReport(false); } }, '已經在這裡？回報現況'));
   }
 
-  /* ---------- 回報 ---------- */
-  function choices(name, items, two) {
-    var wrap = el('div', { class: 'choices' + (two ? ' two' : '') });
+  /* ---------- 前往與抵達：按下前往後記下目的地，回到這個頁面時主動詢問 ----------
+     正式 App 用地理圍欄偵測「抵達並停留約 2 分鐘」；網頁版以「離開後再回到頁面」代替。 */
+  var TRIP_KEY = 'cal:trip:v1';
+  function startTrip(placeId) {
+    try { localStorage.setItem(TRIP_KEY, JSON.stringify({ placeId: placeId, t: Date.now() })); } catch (e) { /* 無痕模式 */ }
+  }
+  function takeTrip() {
+    try { var x = JSON.parse(localStorage.getItem(TRIP_KEY)); localStorage.removeItem(TRIP_KEY); return x; } catch (e) { return null; }
+  }
+  function checkArrival() {
+    var trip; try { trip = JSON.parse(localStorage.getItem(TRIP_KEY)); } catch (e) { trip = null; }
+    if (!trip || state.loading) return;
+    var age = Date.now() - trip.t;
+    if (age < 3000) return;
+    takeTrip();
+    if (age > 2 * 3600 * 1000 || !placeById(trip.placeId)) return;
+    state.selected = trip.placeId;
+    openReport(true);
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) checkArrival(); });
+  window.addEventListener('focus', checkArrival);
+
+  /* ---------- 回報：冷度、空位各點一下 ---------- */
+  function choices(name, items) {
+    var wrap = el('div', { class: 'choices' });
     items.forEach(function (it) {
-      var input = el('input', { type: 'radio', name: name, value: it[0], id: name + '-' + it[0], checked: it[2] });
+      var input = el('input', { type: 'radio', name: name, value: it[0], id: name + '-' + it[0] });
       wrap.appendChild(el('label', { for: name + '-' + it[0] }, input, el('span', {}, it[1])));
     });
     return wrap;
+  }
+
+  function saveReport(p, cold, seat) {
+    Store.add({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), placeId: p.id, cold: cold, seat: seat, t: Date.now() });
+    refreshSums();
+  }
+
+  function cannotEnter(p) {
+    saveReport(p, null, 1);
+    var next = CAL.nextBest(visiblePlaces(), p.id, state.sums);
+    state.arrival = false;
+    if (!next) { state.notice = '已回報客滿。附近暫時沒有其他營業中的地點。'; backToList(); return; }
+    openInfo(next.id, false, '已回報「' + p.name + '」客滿。這是附近最適合的下一家。');
   }
 
   function renderReport() {
@@ -275,42 +343,38 @@
     if (!p) { backToList(); return; }
     var err = el('p', { class: 'form-error', role: 'alert' });
     var form = el('form', { novalidate: true },
-      el('fieldset', {}, el('legend', {}, '冷氣強度'), choices('cold', [['3', '很冷'], ['2', '剛好'], ['1', '溫暖']])),
-      el('fieldset', {}, el('legend', {}, '人流程度'), choices('crowd', [['3', '空曠'], ['2', '正常'], ['1', '擁擠']])),
-      el('fieldset', {}, el('legend', {}, '能不能久坐（選填）'), choices('sit', [['u', '不確定', true], ['y', '可以'], ['n', '不適合']])),
+      el('fieldset', {}, el('legend', {}, '冷氣強度'), choices('cold', [['3', '很冷'], ['2', '剛好'], ['1', '偏熱']])),
+      el('fieldset', {}, el('legend', {}, '空位'), choices('seat', [['3', '有位子'], ['2', '位子不多'], ['1', '客滿']])),
       err,
-      el('div', { class: 'actions' }, el('button', { type: 'submit', class: 'btn' }, '送出回報'),
-        el('button', { type: 'button', class: 'btn ghost', onclick: function () { openInfo(p.id); } }, '取消')));
+      el('div', { class: 'actions' }, el('button', { type: 'submit', class: 'btn' }, '送出'),
+        el('button', { type: 'button', class: 'btn ghost', onclick: function () { state.arrival = false; openInfo(p.id); } }, state.arrival ? '略過' : '取消')),
+      el('button', { type: 'button', class: 'link warn', onclick: function () { cannotEnter(p); } }, '進不去？一鍵回報客滿，推薦下一家'));
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      var d = new FormData(form), cold = d.get('cold'), crowd = d.get('crowd');
-      if (!cold || !crowd) {
-        err.textContent = '請選冷氣強度和人流程度，兩項都選了才能送出。';
-        (form.querySelector(cold ? 'input[name=crowd]' : 'input[name=cold]')).focus();
+      var d = new FormData(form), cold = d.get('cold'), seat = d.get('seat');
+      if (!cold || !seat) {
+        err.textContent = '冷氣強度和空位各選一個才能送出。';
+        (form.querySelector(cold ? 'input[name=seat]' : 'input[name=cold]')).focus();
         return;
       }
-      var sit = d.get('sit');
-      Store.add({
-        id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        placeId: p.id, cold: +cold, crowd: +crowd, sit: sit === 'y' ? true : sit === 'n' ? false : null, t: Date.now()
-      });
+      saveReport(p, +cold, +seat);
+      state.arrival = false;
       state.justReported = true;
-      showView('info');
-      refreshSums();
       openInfo(p.id, true);
     });
-    box.appendChild(el('button', { type: 'button', class: 'back', onclick: function () { openInfo(p.id); } }, '‹ 回到地點資訊'));
+    box.appendChild(el('button', { type: 'button', class: 'back', onclick: function () { state.arrival = false; openInfo(p.id); } }, '‹ 回到地點資訊'));
+    if (state.arrival) box.appendChild(el('p', { class: 'arrive', role: 'status' }, el('strong', {}, '你到了'), '「' + p.name + '」那裡冷嗎？點兩下就好。'));
     box.appendChild(el('h2', { class: 'place-name', tabindex: '-1' }, p.name));
-    box.appendChild(el('p', { class: 'place-meta', style: 'margin-bottom:20px' }, '現在這裡感覺如何？回報只有你看得到，90 分鐘後失效。'));
+    box.appendChild(el('p', { class: 'place-meta', style: 'margin-bottom:20px' }, '回報只有這台裝置看得到，90 分鐘後失效。'));
     box.appendChild(form);
   }
 
   /* ---------- 範例回報（展示用，明確標示） ---------- */
   function addDemo() {
-    var pats = [[3, 3, true], [3, 1, false], [2, 2, true], [1, 3, null], [2, 3, true], [3, 2, false], [1, 1, false], [2, 2, null]];
+    var pats = [[3, 3], [3, 1], [2, 2], [1, 3], [2, 3], [3, 2], [1, 1], [2, 2]];
     var now = Date.now();
-    CAL.sortPlaces(state.places, 'near', new Map()).slice(0, pats.length).forEach(function (p, i) {
-      Store.add({ id: 'demo' + i + now.toString(36), placeId: p.id, cold: pats[i][0], crowd: pats[i][1], sit: pats[i][2], t: now - (i * 7 + 3) * 60000, demo: true });
+    CAL.sortPlaces(visiblePlaces(), 'near', new Map()).slice(0, pats.length).forEach(function (p, i) {
+      Store.add({ id: 'demo' + i + now.toString(36), placeId: p.id, cold: pats[i][0], seat: pats[i][1], t: now - (i * 7 + 3) * 60000, demo: true });
     });
     render();
   }
@@ -393,7 +457,10 @@
     try {
       var json = await fetchElements(state.center);
       var origin = state.user || state.center;
-      state.places = CAL.parsePlaces(json, origin).slice(0, 80);
+      var now = new Date();
+      state.places = CAL.parsePlaces(json, origin).slice(0, 120);
+      state.places.forEach(function (p) { p.open = CAL.openState(p.hours, now); });
+      await applyCoolMap(state.places);
       state.loadedCenter = state.center;
       state.loading = false;
     } catch (e) {
@@ -402,6 +469,26 @@
     clearTimeout(slow);
     render();
     updateSearchHere();
+    checkArrival();
+  }
+
+  /* ---------- 環境部 Cool Map 涼適點（半固定資訊：有無冷氣、座位） ----------
+     data/coolmap.json：[[名稱, 緯度, 經度, 有冷氣 0/1, 有座位 0/1], …]。檔案不存在時略過。 */
+  var coolmap = null;
+  async function applyCoolMap(places) {
+    if (coolmap === null) {
+      try { var r = await fetch('data/coolmap.json', { cache: 'no-cache' }); coolmap = r.ok ? await r.json() : false; } catch (e) { coolmap = false; }
+    }
+    if (coolmap && !coolmap.length) coolmap = false;
+    if (!coolmap) return;
+    places.forEach(function (p) {
+      var best = null, bd = 40;
+      coolmap.forEach(function (c) {
+        var d = CAL.distance(p, { lat: c[1], lon: c[2] });
+        if (d < bd && CAL.sameBrand(p.name, c[0])) { bd = d; best = c; }
+      });
+      if (best) { p.coolmap = true; p.ac = best[3] === 1; p.seats = best[4] === 1; }
+    });
   }
 
   /* ---------- 定位 ---------- */
