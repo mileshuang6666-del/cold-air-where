@@ -8,7 +8,8 @@
   var DEFAULT_CENTER = { lat: 25.0478, lon: 121.517 }; // 台北車站，定位失敗時使用
   var RADIUS = 900;
   var OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
-  var OVERPASS_TIMEOUT = 50000; // 公開 Overpass 尖峰時要 30～40 秒才回
+  var REMOTE_DEADLINE = 20000; // 即時查詢最多等 20 秒：三台公開伺服器接力同時問，誰先回用誰
+  var HEDGE_MS = 4000;         // 前一台 4 秒還沒回就再問下一台
   var poiIndex = null; // data/poi/index.json：台灣預先抓好的地點區塊
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -129,27 +130,57 @@
     return s + '</svg>';
   }
 
+  /** 把一個點推離障礙物（圓）：重疊時沿連線方向移到剛好不重疊的位置。 */
+  function pushOut(pt, r, obstacles, gap) {
+    for (var k = 0; k < 6; k++) {
+      var moved = false;
+      for (var i = 0; i < obstacles.length; i++) {
+        var o = obstacles[i], dx = pt.x - o.x, dy = pt.y - o.y, d = Math.sqrt(dx * dx + dy * dy), min = o.r + r + gap;
+        if (d < min - 0.5) {
+          if (d < 0.5) { var a = i * 2.4 + obstacles.length; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
+          pt = { x: o.x + dx / d * min, y: o.y + dy / d * min }; moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+    return pt;
+  }
   function renderMarkers() {
     pinLayer.clearLayers();
-    var placed = [], W = 46, H = 46;
+    var W = 46, H = 46, tags = [], dots = [], items = [];
+    var o = state.user || state.manual, mePt = null;
+    if (o) { var mp = map.latLngToContainerPoint([o.lat, o.lon]); mePt = { x: mp.x, y: mp.y, r: 12 }; }
     var list = CAL.sortPlaces(visiblePlaces(), 'best', state.sums);
     // 選取中的排最前面，保證它拿到完整標記；其餘照綜合排序，重疊的退成色點
     list.sort(function (a, b) { return (b.id === state.selected) - (a.id === state.selected); });
+    // 第一輪：決定哪些地點用完整標記。標記不壓住「我的位置」，太近就往外挪一點
     list.forEach(function (p, rank) {
-      var s = state.sums.get(p.id), st = statusOf(s), sel = p.id === state.selected, html, asTag = false;
+      var s = state.sums.get(p.id), st = statusOf(s), sel = p.id === state.selected;
+      var raw = map.latLngToContainerPoint([p.lat, p.lon]), it = { p: p, st: st, sel: sel, rank: rank, raw: raw, pt: raw, tag: false };
       if (st || sel) {
-        var pt = map.latLngToContainerPoint([p.lat, p.lon]);
-        asTag = sel || !placed.some(function (q) { return Math.abs(q.x - pt.x) < W && Math.abs(q.y - pt.y) < H; });
-        if (asTag) placed.push(pt);
+        var r = sel ? 29 : 20, pt = mePt ? pushOut({ x: raw.x, y: raw.y }, r, [mePt], 3) : raw;
+        if (sel || !tags.some(function (q) { return Math.abs(q.x - pt.x) < W && Math.abs(q.y - pt.y) < H; })) { it.tag = true; it.pt = pt; tags.push({ x: pt.x, y: pt.y, r: r }); }
       }
-      if (asTag) {
-        html = '<span class="mk mk--' + (st ? st.tone : 'none') + (sel ? ' mk--sel' : '') + '">' + icon(st ? st.icon : kindIcon(p)) + (sel ? '<span class="mk-name"></span>' : '') + '</span>';
-      } else html = '<span class="dot' + (st ? ' dot--' + st.tone : '') + '"></span>';
+      items.push(it);
+    });
+    // 第二輪：有回報但被擠掉的地點用色點，挪到標記旁邊，每一個都看得到、點得到
+    items.forEach(function (it) {
+      if (it.tag || !it.st) return;
+      it.pt = pushOut({ x: it.raw.x, y: it.raw.y }, 7, (mePt ? [mePt] : []).concat(tags, dots), 2);
+      dots.push({ x: it.pt.x, y: it.pt.y, r: 7 });
+    });
+    items.forEach(function (it) {
+      var p = it.p, st = it.st, sel = it.sel, html;
+      var off = ' style="margin-left:' + (it.pt.x - it.raw.x).toFixed(1) + 'px;margin-top:' + (it.pt.y - it.raw.y).toFixed(1) + 'px"';
+      if (it.tag) html = '<span class="mk mk--' + (st ? st.tone : 'none') + (sel ? ' mk--sel' : '') + '"' + off + '>' + icon(st ? st.icon : kindIcon(p)) + (sel ? '<span class="mk-name"></span>' : '') + '</span>';
+      else html = '<span class="dot' + (st ? ' dot--' + st.tone : '') + '"' + (st ? off : '') + '></span>';
       var title = p.name + '，' + (st ? st.text : '尚無回報');
+      // Leaflet 的疊放順序會加上畫面 y 座標，所以各層之間要拉開夠大的差距
       var m = L.marker([p.lat, p.lon], {
-        icon: L.divIcon({ className: 'mk-wrap', html: html, iconSize: [0, 0] }),
-        title: title, alt: title, keyboard: true, zIndexOffset: sel ? 2000 : asTag ? 1000 - rank : st ? 200 : 0
+        icon: L.divIcon({ className: 'mk-wrap' + (st ? ' has-report' : ''), html: html, iconSize: [0, 0] }),
+        title: title, alt: title, keyboard: true, zIndexOffset: sel ? 8000 : it.tag ? 4000 - it.rank : st ? 6000 : 0
       }).on('click', function () { openInfo(p.id); }).addTo(pinLayer);
+      if (m.getElement()) m.getElement().dataset.id = p.id;
       if (sel) { var n = m.getElement() && m.getElement().querySelector('.mk-name'); if (n) n.textContent = p.name; }
     });
   }
@@ -160,7 +191,7 @@
     if (!o) return;
     meMarker = L.marker([o.lat, o.lon], {
       icon: L.divIcon({ className: 'mk-wrap', html: '<span class="me"></span>', iconSize: [0, 0] }),
-      interactive: false, keyboard: false, title: state.user ? '你的位置' : '起點', zIndexOffset: 3000
+      interactive: false, keyboard: false, title: state.user ? '你的位置' : '起點', zIndexOffset: 2000
     }).addTo(map);
   }
 
@@ -299,7 +330,7 @@
   /** 漸層主卡：店名、步行時間、空位、回報時間、前往鈕，右側是冷度刻度盤。點卡片看地點資訊。 */
   function heroCard(p, sub) {
     var s = state.sums.get(p.id), st = statusOf(s);
-    var card = el('div', { class: 'hero' });
+    var card = el('div', { class: 'hero', 'data-id': p.id });
     var facts = el('div', { class: 'hero-facts' });
     if (s && s.seat) {
       var chip = el('span', { class: 'hero-chip' });
@@ -307,7 +338,7 @@
       chip.appendChild(el('span', {}, CAL.SEAT_LABEL[s.seat]));
       facts.appendChild(chip);
     }
-    facts.appendChild(el('span', { class: 'hero-age' }, st ? CAL.ageText(Date.now() - s.latest) + '回報' : (p.open == null ? '營業時間未知' : '尚無回報')));
+    facts.appendChild(el('span', { class: 'hero-age' }, st ? CAL.ageText(Date.now() - s.latest) + '回報' : (p.open === true ? '營業中' : '營業時間未知')));
     var go = el('a', { class: 'hero-go', href: navUrl(p), target: '_blank', rel: 'noopener', 'aria-label': '前往 ' + p.name, onclick: function () { startTrip(p.id); } }, el('span', {}, '前往'));
     go.insertAdjacentHTML('beforeend', icon('arrow'));
     var dl = el('div', { class: 'hero-dial' });
@@ -321,17 +352,24 @@
     return card;
   }
 
+  /** 只看冷度的狀態（「最冷」排序用，客滿不蓋掉冷度）。 */
+  function coldStatus(s) {
+    return s.cold === 3 ? { tone: 'c3', icon: 'snow', text: '很冷' } : s.cold === 2 ? { tone: 'c2', icon: 'mild', text: '剛好' } : { tone: 'c1', icon: 'heat', text: '偏熱' };
+  }
   function rowFor(p) {
-    var s = state.sums.get(p.id), st = statusOf(s);
+    var s = state.sums.get(p.id), st = statusOf(s), byCold = state.sort === 'cold' && s && s.cold;
+    if (byCold) st = coldStatus(s);
     var tile = el('span', { class: 'tile' + (st ? ' t-' + st.tone : '') });
     tile.innerHTML = '<i>' + icon(kindIcon(p)) + '</i>';
     var label = p.name + (p.branch ? ' ' + p.branch : '') + '，' + p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘，' + (s ? reportText(s) : '尚無回報') + (p.open == null ? '，營業時間未知' : '');
-    var sub = el('span', { class: 'sub' }, (p.branch || p.typeLabel) + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘');
+    // 副標：步行時間一定看得到，放不下時截前面的分店名或地址
+    var sub = el('span', { class: 'sub' }, el('span', { class: 'sub-a' }, p.branch || p.typeLabel), el('span', { class: 'sub-b' }, '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘'));
     if (st) {
-      // 有回報：店名與狀態同一行，副標整行不截斷，回報細節與營業時間標示放第三行
-      var extra = (s.seat && s.seat !== 1 && s.cold ? CAL.SEAT_LABEL[s.seat] + '・' : '') + CAL.ageText(Date.now() - s.latest) + (p.open == null ? '・營業時間未知' : '');
+      // 有回報：店名與狀態同一行，副標整行，回報細節與營業時間標示放第三行
+      var seatTxt = byCold ? (s.seat ? CAL.SEAT_LABEL[s.seat] + '・' : '') : (s.seat && s.seat !== 1 && s.cold ? CAL.SEAT_LABEL[s.seat] + '・' : '');
+      var extra = seatTxt + CAL.ageText(Date.now() - s.latest) + (p.open == null ? '・營業時間未知' : '');
       return el('li', {},
-        el('button', { type: 'button', class: 'row card has-st', 'aria-label': label, onclick: function () { openInfo(p.id); } },
+        el('button', { type: 'button', class: 'row card has-st', 'data-id': p.id, 'aria-label': label, onclick: function () { openInfo(p.id); } },
           tile,
           el('span', { class: 't-' + st.tone },
             el('span', { class: 'line1' }, el('span', { class: 'name' }, p.name), el('b', { class: 'st' }, st.text)),
@@ -339,7 +377,7 @@
             el('span', { class: 'note side-note' }, extra))));
     }
     return el('li', {},
-      el('button', { type: 'button', class: 'row card', 'aria-label': label, onclick: function () { openInfo(p.id); } },
+      el('button', { type: 'button', class: 'row card', 'data-id': p.id, 'aria-label': label, onclick: function () { openInfo(p.id); } },
         tile,
         el('span', {}, el('span', { class: 'name' }, p.name), sub),
         el('span', { class: 'side' }, el('span', { class: 'side-note' }, p.open == null ? '營業時間未知' : '尚無回報'))));
@@ -352,16 +390,40 @@
 
   function renderList() {
     var rows = $('#rows'), status = $('#status'), notice = $('#notice'), foot = $('#foot'), hero = $('#hero');
+    var old = $('#loading');
+    if (state.loading && old && old.dataset.remote === String(!!state.remote)) {
+      // 載入中每秒只更新倒數文字，不重建進度條（動畫才不會跳）
+      var sec = Math.max(1, Math.ceil(REMOTE_DEADLINE / 1000) - Math.floor((Date.now() - state.loadStart) / 1000));
+      if (state.remote) old.querySelector('.loading-note').textContent = '這一區沒有預先存好的資料，正在向地圖服務即時查詢。最多再等 ' + sec + ' 秒。';
+      return;
+    }
     rows.replaceChildren(); hero.replaceChildren();
     notice.hidden = !state.notice;
     notice.textContent = state.notice;
 
-    if (state.loading) { status.textContent = '正在找附近的咖啡廳和便利商店…'; foot.replaceChildren(); renderLoc(null); return; }
+    var where = state.user ? '目前位置' : state.manual ? '「' + state.manual.name + '」' : '這一區';
     status.textContent = '';
+    if (state.loading) {
+      // 載入中：看得到的進度（即時查詢時說明原因與最多還要等多久）
+      var waited = Math.floor((Date.now() - (state.loadStart || Date.now())) / 1000), left = Math.max(1, Math.ceil(REMOTE_DEADLINE / 1000) - waited);
+      $('#list-title').textContent = '正在找冷氣…';
+      $('#list-note').textContent = '';
+      hero.appendChild(el('div', { class: 'loading', id: 'loading', role: 'status', 'data-remote': String(!!state.remote) },
+        el('span', { class: 'bar' }, el('i')),
+        el('b', {}, '正在找' + where + '附近的咖啡廳和便利商店'),
+        el('span', { class: 'loading-note' }, state.remote ? '這一區沒有預先存好的資料，正在向地圖服務即時查詢。最多再等 ' + left + ' 秒。' : '馬上就好。'),
+        state.remote ? el('button', { type: 'button', class: 'link', onclick: openWhere }, '不等了，改選其他地點') : null));
+      foot.replaceChildren(); renderLoc(null); return;
+    }
     if (state.error) {
-      rows.appendChild(el('li', { class: 'empty' },
-        el('strong', {}, '地點資料載入失敗'), state.error + ' 請確認網路後重試。',
-        el('br'), el('button', { type: 'button', class: 'link', onclick: function () { loadPlaces(state.center); } }, '重新載入')));
+      $('#list-title').textContent = '找不到地點資料';
+      $('#list-note').textContent = '';
+      rows.appendChild(el('li', { class: 'empty', id: 'load-error' },
+        el('strong', {}, state.error === 'offline' ? '目前沒有網路' : where + '附近的地點查不到'),
+        state.error === 'offline' ? '連上網路後再試一次。' : '這一區要向公開的地圖服務即時查詢，它現在沒有回應（不是你的網路問題）。可以再試一次，或先換一個地點。',
+        el('div', { class: 'pair' },
+          el('button', { type: 'button', class: 'btn md', id: 'btn-retry', onclick: function () { loadPlaces(state.center); } }, '再試一次'),
+          el('button', { type: 'button', class: 'btn soft md', id: 'btn-other', onclick: openWhere }, '改選其他地點'))));
       foot.replaceChildren(); renderLoc(null);
       return;
     }
@@ -374,12 +436,19 @@
     if (!shown.length) {
       rows.appendChild(el('li', { class: 'empty' }, el('strong', {}, '這個範圍找不到營業中的咖啡廳或便利商店'), '把地圖移到別的地方，再按「搜尋這個區域」。'));
     }
-    // 主卡：綜合排序下最適合的一家（不含剛被回報客滿的）；清單在綜合排序時不重複它
-    var top = CAL.nextBest(shown, [], state.sums);
-    var topSt = top && statusOf(state.sums.get(top.id));
-    $('#list-title').textContent = topSt && topSt.tone === 'c3' ? '現在最涼' : '現在最推薦';
+    // 主卡：目前排序下的第一名（不含剛被回報客滿的）；標題跟著排序走，清單不重複主卡那一家
+    var top = state.sort === 'best' ? CAL.nextBest(shown, [], state.sums)
+      : sorted.filter(function (p) { var x = state.sums.get(p.id); return !(x && x.seat === 1); })[0] || null;
+    var topS = top && state.sums.get(top.id), topSt = statusOf(topS);
+    var title = !top ? '附近沒有地點' : !topSt ? '離你最近'
+      : state.sort === 'cold' ? (topS.cold ? '現在最冷' : '離你最近')
+      : state.sort === 'enter' ? (topS.seat ? '最進得去' : '離你最近')
+      : state.sort === 'near' ? '離你最近'
+      : topSt.tone === 'c3' ? '現在最涼' : '現在最推薦';
+    $('#list-title').textContent = title;
+    $('#list-note').textContent = !reported ? '附近還沒有人回報' : { best: '冷度・空位・距離', cold: '依冷氣回報', enter: '依空位回報', near: '依步行距離' }[state.sort];
     if (top) hero.appendChild(heroCard(top));
-    sorted.forEach(function (p) { if (!(state.sort === 'best' && top && p.id === top.id)) rows.appendChild(rowFor(p)); });
+    sorted.forEach(function (p) { if (!(top && p.id === top.id)) rows.appendChild(rowFor(p)); });
 
     var demoBtn = Store.hasDemo()
       ? el('button', { type: 'button', class: 'link', onclick: function () { Store.clearDemo(); render(); } }, '清除範例回報')
@@ -458,14 +527,15 @@
     body.appendChild(el('div', { class: 'stats card' },
       el('div', {}, el('b', { class: s && s.seat === 1 ? 'hot' : '' }, s && s.seat ? CAL.SEAT_LABEL[s.seat] : '尚無回報'), el('span', {}, '空位')),
       el('div', {}, el('b', {}, '步行 ' + CAL.walkMin(p.dist) + ' 分鐘'), el('span', {}, CAL.distText(p.dist)))));
+    // 「回報現況」放在最近回報的標題列右側：不用捲動就點得到，不會被底部按鈕列蓋住
     body.appendChild(el('div', { class: 'sec' }, el('h3', {}, '最近回報'),
-      el('span', {}, live.length ? '90 分鐘內 ' + live.length + ' 則' + (live.some(function (r) { return r.demo; }) ? '（含範例）' : '') : '回報 90 分鐘後失效')));
+      el('button', { type: 'button', class: 'link sec-link', id: 'btn-report', onclick: function () { openReport(false); } }, '已經在這裡？回報現況')));
     var slots = el('div', { class: 'slots card', role: 'list' });
     for (var i = 0; i < 5; i++) {
       var r = live[i], t = r && toneOfReport(r);
       var cell = el('div', { class: 'slot ' + (t ? t.tone : 'none'), role: 'listitem', 'aria-label': r ? reportText({ cold: r.cold, seat: r.seat != null ? r.seat : r.crowd }) + '，' + CAL.ageText(now - r.t) : '沒有回報' },
-        el('span', {}, r ? ageShort(now - r.t) : '—'));
-      var pill = el('i'); pill.innerHTML = icon(t ? t.icon : 'snow'); cell.appendChild(pill);
+        el('span', {}, r ? ageShort(now - r.t) : ''));
+      var pill = el('i'); if (t) pill.innerHTML = icon(t.icon); cell.appendChild(pill); // 沒有回報的格子是空的虛線框，不放圖示
       slots.appendChild(cell);
     }
     body.appendChild(slots);
@@ -475,8 +545,8 @@
     body.appendChild(off);
 
     // 細節
-    body.appendChild(el('p', { class: 'hours' }, '營業時間：' + (p.hours || '地圖資料未提供') + '。' + (s ? '共 ' + s.count + ' 則有效回報。' : '')));
-    body.appendChild(el('button', { type: 'button', class: 'link', onclick: function () { openReport(false); } }, '已經在這裡？回報現況'));
+    body.appendChild(el('p', { class: 'hours' }, '營業時間：' + (p.hours || '地圖資料未提供') + '。' +
+      (live.length ? '90 分鐘內共 ' + live.length + ' 則回報' + (live.some(function (r) { return r.demo; }) ? '（含範例）' : '') + '。' : '還沒有人回報；回報 90 分鐘後失效。')));
     box.appendChild(body);
 
     // 決策
@@ -572,6 +642,11 @@
 
     var form = el('form', { novalidate: true }, tiles, el('h3', { class: 'r-q' }, '有位子嗎？'), seats, err, submit,
       el('button', { type: 'button', class: 'r-skip', onclick: leave }, state.arrival ? '這次略過' : '取消'), cant);
+    form.addEventListener('change', function () {
+      if (!err.textContent) return;
+      var d = new FormData(form), cold = d.get('cold'), seat = d.get('seat');
+      err.textContent = cold && seat ? '' : cold ? '還要選空位才能送出。' : '還要選冷氣強度才能送出。';
+    });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var d = new FormData(form), cold = d.get('cold'), seat = d.get('seat');
@@ -675,41 +750,55 @@
     return { elements: elements };
   }
 
-  async function fetchRemote(c) {
-    try { var hit = sessionStorage.getItem(cacheKey(c)); if (hit) return JSON.parse(hit); } catch (e) { /* 沒有快取 */ }
-    var lastErr = null;
-    for (var i = 0; i < OVERPASS.length; i++) {
-      var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, OVERPASS_TIMEOUT);
-      try {
-        var res = await fetch(OVERPASS[i], {
-          method: 'POST', signal: ctrl.signal,
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: 'data=' + encodeURIComponent(query(c))
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        var json = await res.json();
-        try { sessionStorage.setItem(cacheKey(c), JSON.stringify(json)); } catch (e) { /* 配額已滿 */ }
-        return json;
-      } catch (e) { lastErr = e; } finally { clearTimeout(timer); }
-    }
-    throw lastErr || new Error('無法連線');
+  function fetchRemote(c, onStart) {
+    try { var hit = sessionStorage.getItem(cacheKey(c)); if (hit) return Promise.resolve(JSON.parse(hit)); } catch (e) { /* 沒有快取 */ }
+    if (onStart) onStart();
+    var body = 'data=' + encodeURIComponent(query(c));
+    return new Promise(function (resolve, reject) {
+      var done = false, next = 0, pending = 0, lastErr = null, ctrls = [], timers = [];
+      var deadline = setTimeout(function () { finish(new Error('timeout')); }, REMOTE_DEADLINE);
+      function finish(err, json) {
+        if (done) return;
+        done = true; clearTimeout(deadline); timers.forEach(clearTimeout);
+        ctrls.forEach(function (x) { try { x.abort(); } catch (e) { /* 已結束 */ } });
+        if (err) reject(err); else resolve(json);
+      }
+      function launch() {
+        if (done || next >= OVERPASS.length) return;
+        var url = OVERPASS[next++], ctrl = new AbortController();
+        pending++; ctrls.push(ctrl);
+        var hedge = setTimeout(launch, HEDGE_MS); timers.push(hedge);
+        fetch(url, { method: 'POST', signal: ctrl.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body })
+          .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+          .then(function (json) {
+            if (!json || !Array.isArray(json.elements)) throw new Error('不是地點資料');
+            try { sessionStorage.setItem(cacheKey(c), JSON.stringify(json)); } catch (e) { /* 配額已滿 */ }
+            finish(null, json);
+          })
+          .catch(function (e) {
+            lastErr = e; pending--; clearTimeout(hedge);
+            if (next < OVERPASS.length) launch(); else if (pending <= 0) finish(lastErr || new Error('無法連線'));
+          });
+      }
+      launch();
+    });
   }
 
   async function fetchElements(c) {
     try { var demo = await fetchDemo(c); if (demo) return demo; } catch (e) { /* 改用其他來源 */ }
     try { var local = await fetchLocal(c); if (local) return local; } catch (e) { /* 改問 Overpass */ }
-    return fetchRemote(c);
+    return fetchRemote(c, function () { state.remote = true; if (state.loading && state.view === 'list') renderList(); });
   }
 
   async function loadPlaces(c) {
     state.center = { lat: c.lat, lon: c.lon };
-    state.loading = true; state.error = null;
+    state.loading = true; state.error = null; state.remote = false; state.loadStart = Date.now();
+    var token = state.loadToken = (state.loadToken || 0) + 1;
     if (state.view === 'list') renderList();
-    var slow = setTimeout(function () {
-      if (state.loading && state.view === 'list') $('#status').textContent = '這一區要即時查詢，地點服務較慢，大約需要 30 秒…';
-    }, 6000);
+    var slow = setInterval(function () { if (state.loading && state.view === 'list') renderList(); }, 1000);
     try {
       var json = await fetchElements(state.center);
+      if (token !== state.loadToken) { clearInterval(slow); return; } // 使用者已經改選別的地點
       var origin = state.user || state.manual || state.center;
       var now = new Date();
       state.places = CAL.parsePlaces(json, origin).slice(0, 120);
@@ -718,9 +807,10 @@
       state.loadedCenter = state.center;
       state.loading = false;
     } catch (e) {
-      state.places = []; state.loading = false; state.error = '地點服務暫時沒有回應。';
+      if (token !== state.loadToken) { clearInterval(slow); return; }
+      state.places = []; state.loading = false; state.error = navigator.onLine === false ? 'offline' : 'remote';
     }
-    clearTimeout(slow);
+    clearInterval(slow);
     render();
     updateSearchHere();
     checkArrival();
@@ -814,7 +904,7 @@
       b.querySelector('.tx span').textContent = sp[3] + '・' + sp[4];
       list.appendChild(el('li', {}, b));
     });
-    if (!hits.length) list.appendChild(el('li', { class: 'empty' }, '內建地點沒有符合的，按鍵盤的搜尋用地名服務找找看。'));
+    if (!hits.length) list.appendChild(el('li', { class: 'empty' }, '清單裡沒有這個地點。按上面的「搜尋」找找看。'));
   }
   function renderWhere() {
     var box = $('#view-where');
@@ -836,6 +926,7 @@
     form.innerHTML = icon('search');
     var input = el('input', { id: 'manual-q', name: 'q', type: 'search', inputmode: 'search', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': '輸入地點', placeholder: '輸入地點，例如：西門站' });
     form.appendChild(input);
+    form.appendChild(el('button', { type: 'submit', class: 'w-go', id: 'btn-search' }, '搜尋'));
     var msg = el('p', { class: 'w-msg', id: 'where-msg', role: 'status' }, state.manual ? '目前以「' + state.manual.name + '」為起點。' : '');
     input.addEventListener('input', renderWhereList);
     form.addEventListener('submit', async function (e) {

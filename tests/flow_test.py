@@ -13,6 +13,36 @@ for i,(k,n,h) in enumerate(names):
     els.append({'type':'node','id':i+1,'lat':25.0478+0.0008*(i+1),'lon':121.517+0.0005*i,'tags':t})
 fake=json.dumps({'elements':els})
 out=[]
+# 對比值：文字色（可帶透明度的墊底）對背景；主卡用 153 度漸層在元素四角的實際顏色
+CONTRAST_JS=r'''(function(){
+function rgb(c){var m=c.match(/[\d.]+/g).map(Number);return {r:m[0],g:m[1],b:m[2],a:m.length>3?m[3]:1}}
+function lum(c){function f(v){v/=255;return v<=0.03928?v/12.92:Math.pow((v+0.055)/1.055,2.4)}return 0.2126*f(c.r)+0.7152*f(c.g)+0.0722*f(c.b)}
+function over(top,bot){return {r:top.r*top.a+bot.r*(1-top.a),g:top.g*top.a+bot.g*(1-top.a),b:top.b*top.a+bot.b*(1-top.a),a:1}}
+function cr(a,b){var x=lum(a),y=lum(b);if(x<y){var t=x;x=y;y=t}return (x+0.05)/(y+0.05)}
+var STOPS=[[0.0833,{r:0x6a,g:0xa0,b:0xff,a:1}],[0.5417,{r:0x48,g:0x80,b:0xf7,a:1}],[0.9167,{r:0x35,g:0x64,b:0xe4,a:1}]];
+function grad(t){if(t<=STOPS[0][0])return STOPS[0][1];for(var i=1;i<STOPS.length;i++){if(t<=STOPS[i][0]){var a=STOPS[i-1],b=STOPS[i],k=(t-a[0])/(b[0]-a[0]);return {r:a[1].r+(b[1].r-a[1].r)*k,g:a[1].g+(b[1].g-a[1].g)*k,b:a[1].b+(b[1].b-a[1].b)*k,a:1}}}return STOPS[2][1]}
+function heroBg(card,x,y){var r=card.getBoundingClientRect(),th=153*Math.PI/180,sx=Math.sin(th),cy=-Math.cos(th),len=Math.abs(r.width*sx)+Math.abs(r.height*cy);
+  return grad(((x-(r.left+r.width/2))*sx+(y-(r.top+r.height/2))*cy)/len+0.5)}
+var res={},white={r:255,g:255,b:255,a:1},root=getComputedStyle(document.documentElement);
+function hex(v){v=v.trim().replace('#','');return {r:parseInt(v.slice(0,2),16),g:parseInt(v.slice(2,4),16),b:parseInt(v.slice(4,6),16),a:1}}
+res.ink3=cr(hex(root.getPropertyValue('--ink-3')),white);
+res.c2=cr(hex(root.getPropertyValue('--c2')),white);
+var note=document.querySelector('#rows .note'); if(note) res.rowNote=cr(rgb(getComputedStyle(note).color),white);
+var card=document.querySelector('#hero .hero');
+['.hero-sub','.hero-age','.hero-chip'].forEach(function(sel){var e=card.querySelector(sel);if(!e)return;var b=e.getBoundingClientRect(),cs=getComputedStyle(e),fg=rgb(cs.color),pad=rgb(cs.backgroundColor),worst=99;
+  [[b.left,b.top],[b.right,b.top],[b.left,b.bottom],[b.right,b.bottom]].forEach(function(pt){var bg=heroBg(card,pt[0],pt[1]);if(pad.a>0)bg=over(pad,bg);worst=Math.min(worst,cr(fg,bg))});res[sel]=worst});
+Object.keys(res).forEach(function(k){res[k]=Math.round(res[k]*100)/100});return res})()'''
+# 每個有回報的地點都點得到；我的位置點不被標記蓋住
+MARKER_JS=r'''(function(){
+var wrap=document.querySelector('.map-wrap').getBoundingClientRect(),bar=document.querySelector('#topbar').getBoundingClientRect(),sheet=document.querySelector('#sheet').getBoundingClientRect();
+var bad=[],n=0;
+document.querySelectorAll('.leaflet-marker-icon.has-report').forEach(function(w){var e=w.querySelector('.mk,.dot'),r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  if(y<bar.bottom+4||y>sheet.top-4||x<4||x>wrap.right-4)return; n++;
+  var hit=document.elementFromPoint(x,y); if(!hit||!w.contains(hit)) bad.push(w.dataset.id+' -> '+(hit&&(hit.closest('.leaflet-marker-icon')||hit).className))});
+var me=document.querySelector('.me'),meBad=[];
+if(me){var m=me.getBoundingClientRect(),mx=m.left+m.width/2,my=m.top+m.height/2;
+  document.querySelectorAll('.mk').forEach(function(e){var r=e.getBoundingClientRect(),d=Math.hypot(r.left+r.width/2-mx,r.top+r.height/2-my);if(d<r.width/2+12)meBad.push(Math.round(d)+'<'+(r.width/2+12))})}
+return {checked:n,bad:bad,me:!!me,meBad:meBad}})()'''
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
     ctx=b.new_context(viewport={'width':390,'height':844},geolocation={'latitude':25.0478,'longitude':121.517},permissions=['geolocation'],timezone_id='Asia/Taipei')
@@ -34,11 +64,37 @@ with sync_playwright() as p:
     out.append('rows: '+' | '.join(x.split('\n')[0] for x in pg.locator('#rows li').all_inner_texts()))
     out.append('sorts: '+pg.inner_text('#sort').replace('\n',' '))
     assert pg.is_checked('#sort-best')
+    # 沒有任何回報時：主卡不寫「現在最推薦」，「尚無回報」只出現一次
+    assert pg.inner_text('#list-title')=='離你最近',pg.inner_text('#list-title')
+    assert pg.inner_text('#hero').count('尚無回報')==1,pg.inner_text('#hero')
+    assert '還沒有人回報' in pg.inner_text('#list-note')
     pg.screenshot(path='/tmp/1_list.png')
     pg.click('text=載入範例回報')
     out.append('after demo: hero '+pg.inner_text('#hero .hero-name')+' / '+' | '.join(x.replace('\n',' ') for x in pg.locator('#rows li').all_inner_texts()))
     assert pg.inner_text('#list-title') in ('現在最涼','現在最推薦')
     noflow('#view-list')
+    # 觸控高度至少 44
+    sizes=pg.evaluate("[document.querySelector('#hero .hero-go').getBoundingClientRect().height].concat([].map.call(document.querySelectorAll('#sort label'),function(l){return l.getBoundingClientRect().height}))")
+    assert all(h>=44 for h in sizes),sizes
+    out.append('touch heights: '+str(sizes))
+    # 小字對比至少 4.5:1
+    con=pg.evaluate(CONTRAST_JS); out.append('contrast: '+json.dumps(con))
+    assert all(v>=4.5 for v in con.values()) and '.hero-sub' in con and '.hero-age' in con and 'rowNote' in con,con
+    # 排序：主卡、標題跟著排序走；主卡那一家不在清單裡重複；「最冷」看得到冷度；副標一定看得到步行時間
+    titles={}
+    for k in ('cold','enter','near','best'):
+        pg.click('label[for=sort-'+k+']')
+        hid=pg.get_attribute('#hero .hero','data-id'); ids=pg.evaluate("[].map.call(document.querySelectorAll('#rows .row'),function(r){return r.dataset.id})")
+        assert hid and hid not in ids and len(ids)==len(set(ids)),(k,hid,ids)
+        titles[k]=pg.inner_text('#list-title')+'｜'+pg.inner_text('#list-note')+'｜'+pg.inner_text('#hero .hero-name')
+        if k=='cold':
+            wrong=pg.evaluate("[].filter.call(document.querySelectorAll('#rows .row.has-st'),function(r){return r.getAttribute('aria-label').indexOf('冷氣')>=0 && ['很冷','剛好','偏熱'].indexOf(r.querySelector('.st').textContent)<0}).map(function(r){return r.getAttribute('aria-label')})")
+            assert not wrong,wrong
+            assert pg.evaluate("[].some.call(document.querySelectorAll('#rows .row.has-st .note'),function(n){return n.textContent.indexOf('客滿')>=0})"),'cold sort should still show 客滿 in note'
+    assert len(set(v.split('｜')[0] for v in titles.values()))>=3,titles
+    out.append('sort titles: '+json.dumps(titles,ensure_ascii=False))
+    cut=pg.evaluate("[].filter.call(document.querySelectorAll('#rows .sub'),function(s){var b=s.querySelector('.sub-b');return !b||b.textContent.indexOf('步行')<0||b.scrollWidth>b.clientWidth+1||b.getBoundingClientRect().right>s.parentNode.getBoundingClientRect().right+1}).length")
+    assert cut==0,cut
     # 主卡點進去是地點資訊（整頁）：結論 → 證據 → 前往／換一家
     pg.click('#hero .hero-open')
     pg.wait_for_selector('#view-info:not([hidden]) .i-dial')
@@ -46,6 +102,15 @@ with sync_playwright() as p:
     assert pg.locator('#view-info .verdict').inner_text().strip()!=''
     noflow('#view-info')
     pg.screenshot(path='/tmp/2_info.png')
+    # 空的回報格不放圖示；「回報現況」不用捲動就點得到（兩種螢幕高度）
+    assert pg.locator('#view-info .slot.none svg').count()==0
+    for vp in ((375,812),(390,844)):
+        pg.set_viewport_size({'width':vp[0],'height':vp[1]}); pg.evaluate("document.querySelector('#view-info').scrollTop=0")
+        ok=pg.evaluate("(function(){var b=document.querySelector('#btn-report'),r=b.getBoundingClientRect(),h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return [b.contains(h),Math.round(r.height),Math.round(r.bottom),Math.round(document.querySelector('.i-actions').getBoundingClientRect().top)]})()")
+        assert ok[0] and ok[1]>=44 and ok[2]<=ok[3],('report link covered',vp,ok)
+        off=pg.evaluate("[Math.round(document.querySelector('.official').getBoundingClientRect().bottom),Math.round(document.querySelector('.i-actions').getBoundingClientRect().top)]")
+        assert off[0]<=off[1],('official card under action bar',vp,off)
+    out.append('report link reachable: '+str(ok))
     # 前往 → 離開再回來 → 抵達回報
     assert 'google.com/maps/dir' in pg.get_attribute('#view-info a.btn','href')
     with ctx.expect_page() as newp: pg.click('#view-info a.btn')
@@ -62,6 +127,9 @@ with sync_playwright() as p:
     # 沒選就送出要擋
     pg.click('#view-report button[type=submit]')
     assert '各選一個' in pg.inner_text('#view-report .form-error')
+    # 錯誤訊息：選了一個會改成還差哪一個，兩個都選就消失
+    pg.click('label[for=cold-2]'); assert '空位' in pg.inner_text('#view-report .form-error')
+    pg.click('label[for=seat-2]'); assert pg.inner_text('#view-report .form-error').strip()==''
     # 進不去 → 一鍵回報客滿 → 在地圖上推薦下一家
     pg.click('#view-report .r-cant')
     pg.wait_for_selector('#view-next:not([hidden]) .hero')
@@ -106,6 +174,8 @@ with sync_playwright() as p:
     pg.click('#view-info .close'); assert pg.is_visible('#view-list')
     # 從起點列進入「你在哪裡？」
     pg.click('#btn-where'); pg.wait_for_selector('#view-where:not([hidden]) #manual-q'); noflow('#view-where')
+    assert pg.is_visible('#btn-search') and pg.inner_text('#btn-search')=='搜尋'
+    pg.fill('#manual-q','沒有這個站'); assert '按上面的「搜尋」' in pg.inner_text('#where-list')
     pg.fill('#manual-q','台北'); assert '台北車站' in pg.inner_text('#where-list') and '符合「台北」' in pg.inner_text('#where-h')
     pg.click('#view-where .close'); assert pg.is_visible('#view-list')
     out.append('errors: '+str(errs))
@@ -152,6 +222,57 @@ with sync_playwright() as p:
     names=p2.evaluate("CAL.parsePlaces({elements:[{type:'node',id:1,lat:25,lon:121,tags:{amenity:'cafe',name:'50嵐'}},{type:'node',id:2,lat:25,lon:121,tags:{amenity:'cafe',name:'星巴克'}},{type:'node',id:3,lat:25,lon:121,tags:{amenity:'cafe',name:'COCOA 咖啡'}},{type:'node',id:4,lat:25,lon:121,tags:{amenity:'cafe',name:'CoCo都可'}}]},{lat:25,lon:121}).map(function(p){return p.name})")
     assert names==['星巴克','COCOA 咖啡'],names
     out.append('takeaway filter: '+str(names))
+    # 擠在一起的地點：每個有回報的都點得到，我的位置點不被標記蓋住；即時查詢有進度提示
+    cl=[]
+    for i in range(9):
+        t={'name':'擠%d'%i,'amenity':'cafe','opening_hours':'24/7'}
+        if i==8: t['addr:street']='非常非常長的路名一段二段三段四段五段六段'; t['addr:housenumber']='123之4'
+        cl.append({'type':'node','id':100+i,'lat':25.0478+0.00004*(i%3-1)+(0.0006 if i==8 else 0),'lon':121.517+0.00004*(i//3-1),'tags':t})
+    cl.append({'type':'node','id':200,'lat':25.0478,'lon':121.5176,'tags':{'name':'擠同名','amenity':'cafe','addr:street':'非常非常長的路名一段二段三段四段五段六段七段','addr:housenumber':'99'}})
+    cl.append({'type':'node','id':201,'lat':25.0478,'lon':121.5179,'tags':{'name':'擠同名','amenity':'cafe','addr:street':'另一條也很長很長很長很長很長很長的路','addr:housenumber':'7'}})
+    fake3=json.dumps({'elements':cl})
+    for vp in ((375,812),(390,844)):
+        ctx3=b.new_context(viewport={'width':vp[0],'height':vp[1]},timezone_id='Asia/Taipei')
+        ctx3.add_init_script("(function(){var f=window.fetch;window.fetch=function(u,o){return String(u).indexOf('interpreter')>=0?new Promise(function(r){setTimeout(r,1500)}).then(function(){return f(u,o)}):f(u,o)}})()")
+        p3=ctx3.new_page(); errs3=[]; p3.on('pageerror',lambda e:errs3.append(str(e)))
+        p3.route('**/api/interpreter',lambda r:r.fulfill(status=200,content_type='application/json',body=fake3))
+        p3.route('**/data/**',lambda r:r.fulfill(status=404,body=''))
+        p3.route('**/tile.openstreetmap.org/**',lambda r:r.fulfill(status=204,body=''))
+        p3.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(status=200,content_type='text/css',body=''))
+        p3.goto('http://127.0.0.1:8765/index.html?at=25.0478,121.517,%E6%B8%AC%E8%A9%A6%E9%BB%9E')
+        p3.wait_for_selector('#loading[data-remote=true]',timeout=5000)
+        load_txt=p3.inner_text('#loading'); assert '測試點' in load_txt and '最多再等' in load_txt and p3.is_visible('#loading .bar'),load_txt
+        p3.wait_for_selector('#hero .hero',timeout=10000)
+        p3.click('text=載入範例回報'); time.sleep(.4)
+        mk=p3.evaluate(MARKER_JS)
+        assert mk['checked']>=8 and not mk['bad'] and mk['me'] and not mk['meBad'],(vp,mk)
+        cut=p3.evaluate("[].filter.call(document.querySelectorAll('#rows .sub'),function(s){var b=s.querySelector('.sub-b');return b.getBoundingClientRect().right>s.parentNode.getBoundingClientRect().right+1||b.scrollWidth>b.clientWidth+1}).length")
+        assert cut==0,('walk time cut',vp,cut)
+        ov=p3.evaluate("[document.querySelector('#view-list').scrollWidth,document.querySelector('#view-list').clientWidth]"); assert ov[0]<=ov[1],ov
+        p3.screenshot(path='/tmp/5_cluster_%d.png'%vp[0])
+        assert not errs3,errs3
+        out.append('cluster %dx%d: %d 個有回報的標記都點得到，我的位置沒被蓋住；載入提示：%s'%(vp[0],vp[1],mk['checked'],load_txt.replace('\n',' / ')[:60]))
+        ctx3.close()
+    # 即時查詢失敗：說明原因，給「再試一次／改選其他地點」
+    ctx4=b.new_context(viewport={'width':375,'height':812},timezone_id='Asia/Taipei')
+    p4=ctx4.new_page(); errs4=[]; p4.on('pageerror',lambda e:errs4.append(str(e)))
+    calls=[]
+    def fail(r): calls.append(r.request.url); r.fulfill(status=502,body='bad gateway')
+    p4.route('**/api/interpreter',fail)
+    p4.route('**/data/**',lambda r:r.fulfill(status=404,body=''))
+    p4.route('**/tile.openstreetmap.org/**',lambda r:r.fulfill(status=204,body=''))
+    p4.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(status=200,content_type='text/css',body=''))
+    t0=time.time()
+    p4.goto('http://127.0.0.1:8765/index.html?at=25.0143,121.4627,%E6%9D%BF%E6%A9%8B%E8%BB%8A%E7%AB%99')
+    p4.wait_for_selector('#load-error',timeout=25000)
+    took=time.time()-t0
+    etxt=p4.inner_text('#load-error')
+    assert '板橋車站' in etxt and p4.is_visible('#btn-retry') and p4.is_visible('#btn-other') and len(calls)==3,(etxt,calls)
+    n=len(calls); p4.click('#btn-retry'); p4.wait_for_selector('#load-error',timeout=25000); assert len(calls)>n
+    p4.click('#btn-other'); p4.wait_for_selector('#view-where:not([hidden]) #manual-q')
+    assert not errs4,errs4
+    out.append('remote fail: %.1fs 後顯示「%s」，再試一次與改選其他地點都可用'%(took,etxt.split('\n')[0]))
+    ctx4.close()
     b.close()
 srv.shutdown()
 print('\n'.join(out))
