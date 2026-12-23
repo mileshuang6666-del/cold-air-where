@@ -70,7 +70,7 @@ svg { display: block; }
 .map-wrap { position: absolute; inset: 0 0 calc(var(--sheet-h) - 36px) 0; background: #f7faff; }
 #map { position: absolute; inset: 0; background: #f7faff; }
 /* 標準 OSM 圖磚調成安靜的淺藍灰：去色、降對比、帶一點藍 */
-.leaflet-tile-pane { filter: grayscale(1) sepia(0.32) hue-rotate(178deg) saturate(1.5) contrast(0.78) brightness(1.12); }
+.leaflet-tile-pane { filter: grayscale(1) sepia(0.24) hue-rotate(180deg) saturate(1.3) contrast(0.7) brightness(1.2); }
 .leaflet-container { font-family: var(--font); }
 .leaflet-bottom { margin-bottom: 36px; }
 .leaflet-control-attribution { font-size: 10px; background: rgba(247, 250, 255, 0.85) !important; color: var(--ink-2); border-radius: 8px 0 0 0; }
@@ -123,7 +123,7 @@ svg { display: block; }
 }
 .mk-wrap:focus-visible .mk, .mk-wrap:focus-visible .dot { outline: 2px solid var(--blue-ink); outline-offset: 3px; }
 .dot { width: 28px; height: 28px; display: grid; place-items: center; }
-.dot::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--g, #a7b2c8); border: 2px solid #fff; box-shadow: 0 1px 2px #0a1f6b47; }
+.dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--g, #b4bfd4); border: 2px solid #fff; box-shadow: 0 1px 2px #0a1f6b47; }
 .dot--c3 { --g: var(--c3-grad); } .dot--c2 { --g: var(--c2-grad); } .dot--c1 { --g: var(--c1-grad); } .dot--full { --g: var(--full-grad); }
 .dot[class*='dot--']::before { width: 13px; height: 13px; }
 .me { position: absolute; left: 0; top: 0; width: 44px; height: 44px; transform: translate(-50%, -50%); border-radius: 50%; background: #4880f733; display: grid; place-items: center; }
@@ -164,7 +164,7 @@ svg { display: block; }
 .hero-chip svg { width: 18px; height: 18px; }
 .hero-age { font-size: 12px; font-weight: 500; color: #ffffffd1; white-space: nowrap; }
 .hero-go {
-  position: relative; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 28px; margin-top: 16px;
+  position: relative; z-index: 2; display: inline-flex; align-items: center; justify-content: center; gap: 20px; margin-top: 16px;
   width: 128px; height: 40px; border-radius: 20px; background: #fff; color: var(--blue-ink); text-decoration: none;
   font-size: 16px; font-weight: 900; box-shadow: 0 3px 0 #0e2a9c59; transition: transform 100ms ease-out, box-shadow 100ms ease-out;
 }
