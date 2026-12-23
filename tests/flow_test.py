@@ -45,7 +45,40 @@ with sync_playwright() as p:
     pg.click('text=已經在這裡？回報現況')
     pg.click('label[for=cold-3]'); pg.click('label[for=seat-3]'); pg.click('#view-report button[type=submit]')
     out.append('after report: '+pg.inner_text('#view-info')[:160].replace('\n',' / '))
+    # 換一家：跳到下一家，不回清單、不重複
+    first=pg.inner_text('#view-info .info-head')
+    pg.click('#view-info .actions.two button.ghost')
+    second=pg.inner_text('#view-info .info-head')
+    assert pg.is_visible('#view-info') and second!=first,('another',first,second)
+    out.append('another: '+first.replace('\n',' ')+' -> '+second.replace('\n',' ')+' / '+pg.inner_text('#view-info .done'))
     out.append('errors: '+str(errs))
+    # 定位被拒絕：出現手動輸入；輸入地點後以它為起點；重新開啟不再要求定位
+    ctx2=b.new_context(viewport={'width':390,'height':844},timezone_id='Asia/Taipei')
+    ctx2.add_init_script("window.__geoCalls=0;navigator.geolocation.getCurrentPosition=function(ok,err){window.__geoCalls++;setTimeout(function(){err({code:1})},10)}")
+    p2=ctx2.new_page(); errs2=[]; p2.on('pageerror',lambda e:errs2.append(str(e)))
+    p2.route('**/api/interpreter',lambda r:r.fulfill(status=200,content_type='application/json',body=fake))
+    p2.route('**/tile.openstreetmap.org/**',lambda r:r.fulfill(status=204,body=''))
+    p2.route('**/nominatim.openstreetmap.org/**',lambda r:r.fulfill(status=200,content_type='application/json',body='[]'))
+    p2.goto('http://127.0.0.1:8765/index.html')
+    p2.wait_for_selector('#manual:not([hidden])',timeout=15000)
+    p2.wait_for_function("document.querySelectorAll('#rows li button').length>0",timeout=15000)
+    out.append('denied notice: '+p2.inner_text('#notice'))
+    p2.fill('#manual-q','不存在的地方xyz'); p2.press('#manual-q','Enter')
+    p2.wait_for_function("document.querySelector('#notice').textContent.indexOf('找不到')===0",timeout=10000)
+    p2.fill('#manual-q','西門站'); p2.press('#manual-q','Enter')
+    p2.wait_for_function("document.querySelector('#notice').textContent.indexOf('以「西門」為起點')===0",timeout=10000)
+    out.append('manual: '+p2.inner_text('#notice'))
+    assert p2.evaluate("window.__geoCalls")==1
+    p2.reload(); p2.wait_for_selector('#manual:not([hidden])',timeout=15000)
+    assert p2.evaluate("window.__geoCalls")==0,'asked again after denial'
+    out.append('reopen after denial: geo calls = 0, notice = '+p2.inner_text('#notice'))
+    p2.click('#btn-locate'); time.sleep(.3)
+    assert p2.evaluate("window.__geoCalls")==1
+    out.append('errors2: '+str(errs2))
+    # 飲料店不出現在清單
+    names=p2.evaluate("CAL.parsePlaces({elements:[{type:'node',id:1,lat:25,lon:121,tags:{amenity:'cafe',name:'50嵐'}},{type:'node',id:2,lat:25,lon:121,tags:{amenity:'cafe',name:'星巴克'}},{type:'node',id:3,lat:25,lon:121,tags:{amenity:'cafe',name:'COCOA 咖啡'}},{type:'node',id:4,lat:25,lon:121,tags:{amenity:'cafe',name:'CoCo都可'}}]},{lat:25,lon:121}).map(function(p){return p.name})")
+    assert names==['星巴克','COCOA 咖啡'],names
+    out.append('takeaway filter: '+str(names))
     b.close()
 srv.shutdown()
 print('\n'.join(out))

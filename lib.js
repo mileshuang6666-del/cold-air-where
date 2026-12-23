@@ -123,10 +123,12 @@
   }
 
   /** 「進不去」時推薦的下一家：綜合排序第一名，排除剛剛那家與已回報客滿的地點。 */
+  /** excludeId 可以是一個 id，或一串已經看過、不要再推薦的 id。 */
   function nextBest(places, excludeId, sums) {
+    var skip = Array.isArray(excludeId) ? excludeId : [excludeId];
     var list = sortPlaces(places.filter(function (p) {
       var s = sums.get(p.id);
-      return p.id !== excludeId && !(s && s.seat === 1);
+      return skip.indexOf(p.id) < 0 && !(s && s.seat === 1);
     }), 'best', sums);
     return list[0] || null;
   }
@@ -142,6 +144,10 @@
     return meters < 1000 ? Math.round(meters / 10) * 10 + ' 公尺' : (meters / 1000).toFixed(1) + ' 公里';
   }
 
+  /** 外帶飲料店：地圖資料常把它們標成咖啡廳，但多半沒有座位，不適合「找冷氣坐一下」。用店名排除。 */
+  var TAKEAWAY = /50嵐|五十嵐|coco(?![a-z])|都可|清心福全|可不可|迷客夏|milk ?sho|大苑子|茶湯會|麻古|macu|comebuy|comebuy|珍煮丹|鶴茶樓|一沐日|萬波|wanpo|得正|烏弄|五桐號|先喝道|老賴茶棧|茶的魔手|橘子工坊|水巷茶弄|天仁茗茶|貢茶|gong ?cha|日出茶太|chatime|龜記|春陽茶事|再睡5分鐘|再睡五分鐘|圓石|truedan|kebuke|comebuy|康青龍|鮮茶道|presotea|清原|茶聚|十杯|樺達|幸福堂|老虎堂|tiger sugar|手搖|茶飲|飲料店|冷飲|紅茶冰|青蛙撞奶|大茗|上宇林|八曜和茶|有飲/i;
+  function isTakeaway(name) { return TAKEAWAY.test(name || ''); }
+
   /** 把 Overpass 回傳的元素轉成地點。名稱、營業時間只當純文字使用。 */
   function parsePlaces(json, origin) {
     var TYPE = { cafe: '咖啡廳', convenience: '便利商店' };
@@ -155,6 +161,7 @@
       var id = e.type + '/' + e.id;
       if (seen[id]) return;
       seen[id] = true;
+      if (kind === 'cafe' && (isTakeaway(t.name) || isTakeaway(t.brand) || isTakeaway(t['name:zh']) || isTakeaway(t['name:en']))) return;
       var p = {
         id: id, kind: kind, typeLabel: TYPE[kind], lat: lat, lon: lon,
         name: t['name:zh-Hant'] || t.name || t['name:zh'] || t.brand || TYPE[kind],
@@ -212,7 +219,7 @@
   }
 
   var api = {
-    TTL: TTL, COLD_LABEL: COLD_LABEL, SEAT_LABEL: SEAT_LABEL, openState: openState, nextBest: nextBest, sameBrand: sameBrand,
+    TTL: TTL, COLD_LABEL: COLD_LABEL, SEAT_LABEL: SEAT_LABEL, openState: openState, nextBest: nextBest, isTakeaway: isTakeaway, sameBrand: sameBrand,
     distance: distance, walkMin: walkMin, levelOf: levelOf, summarize: summarize,
     sortPlaces: sortPlaces, ageText: ageText, distText: distText, parsePlaces: parsePlaces,
     TILE_STEP: TILE_STEP, tileKey: tileKey, tilesFor: tilesFor, packElement: packElement, unpackRow: unpackRow

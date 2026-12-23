@@ -212,7 +212,17 @@
     var h = $('#view-info .place-name');
     if (h) h.focus({ preventScroll: true });
   }
+  /** 換一家：直接跳到下一個最適合的地點，看過的不再出現；沒有下一家才回清單。 */
+  function another(p) {
+    state.skipped = (state.skipped || []).concat(p.id);
+    var next = CAL.nextBest(visiblePlaces(), state.skipped, state.sums);
+    if (!next) { state.notice = '附近沒有其他適合的地點了，這是全部清單。'; backToList(); return; }
+    var skipped = state.skipped;
+    openInfo(next.id, false, '換成下一家最適合的地點。');
+    state.skipped = skipped;
+  }
   function backToList() {
+    state.skipped = [];
     state.selected = null;
     state.justReported = false;
     state.infoNote = '';
@@ -263,7 +273,7 @@
       el('button', { type: 'button', class: 'row', 'aria-label': label, onclick: function () { openInfo(p.id); } },
         glyph,
         el('span', {}, el('span', { class: 'name' }, p.name), el('br'),
-          el('span', { class: 'sub' }, p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘')),
+          el('span', { class: 'sub' }, p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘' + (p.open == null && st ? '・營業時間未知' : ''))),
         side));
   }
 
@@ -272,6 +282,7 @@
     rows.replaceChildren();
     notice.hidden = !state.notice;
     notice.textContent = state.notice;
+    $('#manual').hidden = !state.askManual;
 
     if (state.loading) { status.textContent = '正在找附近的咖啡廳和便利商店…'; foot.replaceChildren(); return; }
     if (state.error) {
@@ -368,7 +379,7 @@
     var nav = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + p.lat + ',' + p.lon;
     box.appendChild(el('div', { class: 'actions two' },
       (function () { var a = el('a', { class: 'btn', href: nav, target: '_blank', rel: 'noopener', onclick: function () { startTrip(p.id); } }); a.innerHTML = icon('walk'); a.appendChild(el('span', {}, '前往')); return a; })(),
-      el('button', { type: 'button', class: 'btn ghost', onclick: backToList }, '換一家')));
+      el('button', { type: 'button', class: 'btn ghost', onclick: function () { another(p); } }, '換一家')));
 
     // 細節
     box.appendChild(el('p', { class: 'hours' }, '營業時間：' + (p.hours || '地圖資料未提供') + '。' + (s ? '共 ' + s.count + ' 則有效回報。' : '回報 90 分鐘後失效。')));
@@ -423,7 +434,8 @@
 
   function cannotEnter(p) {
     saveReport(p, null, 1);
-    var next = CAL.nextBest(visiblePlaces(), p.id, state.sums);
+    state.skipped = (state.skipped || []).concat(p.id);
+    var next = CAL.nextBest(visiblePlaces(), state.skipped, state.sums);
     state.arrival = false;
     if (!next) { state.notice = '已回報客滿。附近暫時沒有其他營業中的地點。'; backToList(); return; }
     openInfo(next.id, false, '已回報「' + p.name + '」客滿。這是附近最適合的下一家。');
@@ -567,7 +579,7 @@
     }, 6000);
     try {
       var json = await fetchElements(state.center);
-      var origin = state.user || state.center;
+      var origin = state.user || state.manual || state.center;
       var now = new Date();
       state.places = CAL.parsePlaces(json, origin).slice(0, 120);
       state.places.forEach(function (p) { p.open = CAL.openState(p.hours, now); });
@@ -603,22 +615,64 @@
   }
 
   /* ---------- 定位 ---------- */
+  /* 定位只問一次：被拒絕就記下來，之後開啟不再跳權限視窗，改用手動輸入地點；按定位鈕才會再問。 */
+  var GEO_KEY = 'cal:geo:v1';
+  function geoDenied() { try { return localStorage.getItem(GEO_KEY) === 'denied'; } catch (e) { return false; } }
+  function setGeo(v) { try { if (v) localStorage.setItem(GEO_KEY, v); else localStorage.removeItem(GEO_KEY); } catch (e) { /* 無法儲存 */ } }
+
   function useDefault(msg) {
-    state.notice = msg + (state.user ? '' : '，先顯示台北車站附近。');
-    if (!state.user) { map.setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lon], 16, { animate: false }); loadPlaces(DEFAULT_CENTER); }
-    else renderList();
+    state.askManual = !state.user;
+    if (state.user) { state.notice = msg; renderList(); return; }
+    if (state.manual) { state.notice = msg + '，目前以「' + state.manual.name + '」為起點。'; renderList(); return; }
+    state.notice = msg + '。輸入你在哪裡，或先看台北車站附近。';
+    map.setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lon], 16, { animate: false }); loadPlaces(DEFAULT_CENTER);
   }
-  function locate() {
+
+  /* 手動輸入地點：先查內建的常用地點，查不到再問 OpenStreetMap 的地名服務。 */
+  var SPOTS = [['台北車站', 25.0478, 121.517], ['臺北車站', 25.0478, 121.517], ['北車', 25.0478, 121.517], ['西門', 25.0421, 121.5082], ['中山', 25.0527, 121.5204],
+    ['忠孝復興', 25.0416, 121.5437], ['忠孝新生', 25.0423, 121.5329], ['市政府', 25.0411, 121.5652], ['台北101', 25.0336, 121.5648], ['公館', 25.0147, 121.5343],
+    ['東門', 25.0338, 121.5288], ['古亭', 25.0263, 121.5229], ['士林', 25.0935, 121.5262], ['板橋', 25.0143, 121.4627], ['南港', 25.0521, 121.6069],
+    ['台中車站', 24.1369, 120.6869], ['台南車站', 22.9971, 120.2127], ['高雄車站', 22.6397, 120.3021], ['美麗島', 22.6315, 120.3019]];
+  async function geocode(q) {
+    var key = q.replace(/\s|捷運|站$/g, '');
+    for (var i = 0; i < SPOTS.length; i++) if (key && (SPOTS[i][0].replace(/站$/, '') === key || SPOTS[i][0] === q)) return { name: SPOTS[i][0], lat: SPOTS[i][1], lon: SPOTS[i][2] };
+    var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 8000);
+    try {
+      var r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&accept-language=zh-TW&q=' + encodeURIComponent(q), { signal: ctrl.signal });
+      var j = r.ok ? await r.json() : [];
+      if (j[0]) return { name: q, lat: +j[0].lat, lon: +j[0].lon };
+    } catch (e) { /* 查不到就當作沒有結果 */ } finally { clearTimeout(timer); }
+    return null;
+  }
+  $('#manual').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var input = $('#manual-q'), q = input.value.trim();
+    if (!q) { input.focus(); return; }
+    state.notice = '正在找「' + q + '」…'; renderList();
+    var hit = await geocode(q);
+    if (!hit) { state.notice = '找不到「' + q + '」。換個寫法試試，例如捷運站名或路名。'; renderList(); input.focus(); return; }
+    state.manual = hit; state.askManual = true;
+    state.notice = '以「' + hit.name + '」為起點。按右下角的定位鈕可以改用目前位置。';
+    input.value = '';
+    map.setView([hit.lat, hit.lon], 16, { animate: false });
+    loadPlaces(hit);
+  });
+
+  function locate(auto) {
     if (!navigator.geolocation) { useDefault('這個瀏覽器不支援定位'); return; }
+    if (auto === true && geoDenied()) { useDefault('上次沒有開啟定位'); return; }
     state.notice = '';
     navigator.geolocation.getCurrentPosition(function (pos) {
+      setGeo('');
       state.user = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+      state.manual = null; state.askManual = false;
       state.notice = '';
       renderMe();
       moveTo(state.user.lat, state.user.lon, 16);
       loadPlaces(state.user);
     }, function (err) {
-      useDefault(err && err.code === 1 ? '沒有定位權限，請在瀏覽器網址列開啟' : '取得定位失敗');
+      if (err && err.code === 1) setGeo('denied');
+      useDefault(err && err.code === 1 ? '沒有定位權限' : '取得定位失敗');
     }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
   }
 
@@ -636,7 +690,7 @@
     loadPlaces({ lat: c.lat, lon: c.lng });
   });
   $('#btn-locate').innerHTML = icon('locate');
-  $('#btn-locate').addEventListener('click', locate);
+  $('#btn-locate').addEventListener('click', function () { locate(false); });
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape' && state.view === 'report') openInfo(state.selected);
@@ -647,5 +701,5 @@
   /* ---------- 啟動 ---------- */
   buildSort();
   render();
-  locate();
+  locate(true);
 })();
