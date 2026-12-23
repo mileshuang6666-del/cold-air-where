@@ -268,12 +268,12 @@
     } else {
       side = el('span', { class: 'side' }, el('span', { class: 'side-note' }, p.open == null ? '營業時間未知' : '尚無回報'));
     }
-    var label = p.name + '，' + p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘，' + (s ? reportText(s) : '尚無回報') + (p.open == null ? '，營業時間未知' : '');
+    var label = p.name + (p.branch ? ' ' + p.branch : '') + '，' + p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘，' + (s ? reportText(s) : '尚無回報') + (p.open == null ? '，營業時間未知' : '');
     return el('li', {},
       el('button', { type: 'button', class: 'row', 'aria-label': label, onclick: function () { openInfo(p.id); } },
         glyph,
         el('span', {}, el('span', { class: 'name' }, p.name), el('br'),
-          el('span', { class: 'sub' }, p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘' + (p.open == null && st ? '・營業時間未知' : ''))),
+          el('span', { class: 'sub' }, (p.branch || p.typeLabel) + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘' + (p.open == null && st ? '・營業時間未知' : ''))),
         side));
   }
 
@@ -358,7 +358,7 @@
     box.appendChild(el('header', { class: 'info-head' },
       el('div', {},
         el('h2', { class: 'place-name', tabindex: '-1' }, p.name),
-        el('p', { class: 'place-meta' }, p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘・' + CAL.distText(p.dist) + '・' + (p.open === true ? '營業中' : '營業時間未知'))),
+        el('p', { class: 'place-meta' }, (p.branch ? p.branch + '・' : '') + p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘・' + CAL.distText(p.dist) + '・' + (p.open === true ? '營業中' : '營業時間未知'))),
       closeBtn));
     if (state.justReported) box.appendChild(el('p', { class: 'done', role: 'status' }, '已收到你的回報。', el('span', {}, '它會在 90 分鐘內影響這裡的排序。')));
     if (state.infoNote) box.appendChild(el('p', { class: 'done', role: 'status' }, state.infoNote));
@@ -467,7 +467,7 @@
       openInfo(p.id, true);
     });
     box.appendChild(el('button', { type: 'button', class: 'back', onclick: function () { state.arrival = false; openInfo(p.id); } }, '‹ 回到地點資訊'));
-    if (state.arrival) box.appendChild(el('p', { class: 'arrive', role: 'status' }, el('strong', {}, '你到了'), '「' + p.name + '」那裡冷嗎？點兩下就好。'));
+    if (state.arrival) box.appendChild(el('p', { class: 'arrive', role: 'status' }, el('strong', {}, '你到了'), '那裡冷嗎？冷氣和空位各選一個，再按送出。'));
     box.appendChild(el('h2', { class: 'place-name', tabindex: '-1' }, p.name));
     box.appendChild(el('p', { class: 'place-meta', style: 'margin-bottom:20px' }, '回報只有這台裝置看得到，90 分鐘後失效。'));
     box.appendChild(form);
@@ -517,6 +517,8 @@
     demoArea.rows.forEach(function (x) {
       if (CAL.distance(c, { lat: x[1], lon: x[2] }) > lim) return;
       var tags = { name: x[4], opening_hours: x[5] };
+      if (x[6]) tags.branch = x[6];
+      if (x[7]) tags['addr:street'] = x[7]; // 已含門牌
       if (x[3] === 'c') tags.amenity = 'cafe'; else tags.shop = 'convenience';
       elements.push({ type: { n: 'node', w: 'way', r: 'relation' }[x[0][0]], id: x[0].slice(1), lat: x[1], lon: x[2], tags: tags });
     });

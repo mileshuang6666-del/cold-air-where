@@ -18,20 +18,25 @@
 
   function levelOf(avg) { return avg >= 2.5 ? 3 : avg >= 1.75 ? 2 : 1; }
 
+  var FULL_HOLD = 30 * 60 * 1000; // 最新一則空位回報是「客滿」時，30 分鐘內以客滿為準，不被較早的「有位子」平均掉
+
   /** 彙總一個地點的有效回報；越新的回報權重越高。冷度與空位分開計算（「進不去」只回報空位）。沒有有效回報時回傳 null。 */
   function summarize(reports, now) {
-    var cw = 0, cs = 0, sw = 0, ss = 0, count = 0, latest = 0;
+    var cw = 0, cs = 0, sw = 0, ss = 0, count = 0, latest = 0, seatT = -1, seatLast = null;
     reports.forEach(function (r) {
       var age = now - r.t;
       if (age < 0 || age > TTL) return;
       var wt = 1 - 0.5 * (age / TTL);
       var seat = r.seat != null ? r.seat : r.crowd;
       if (r.cold != null) { cw += wt; cs += r.cold * wt; }
-      if (seat != null) { sw += wt; ss += seat * wt; }
+      if (seat != null) { sw += wt; ss += seat * wt; if (r.t >= seatT) { seatT = r.t; seatLast = seat; } }
       count++;
       if (r.t > latest) latest = r.t;
     });
     if (!count) return null;
+    if (seatLast === 1 && now - seatT <= FULL_HOLD) {
+      return { count: count, latest: latest, coldAvg: cw ? cs / cw : null, cold: cw ? levelOf(cs / cw) : null, seatAvg: 1, seat: 1 };
+    }
     return {
       count: count, latest: latest,
       coldAvg: cw ? cs / cw : null, cold: cw ? levelOf(cs / cw) : null,
@@ -99,8 +104,9 @@
     if (s) {
       if (s.cold === 3) v -= 300; else if (s.cold === 1) v += 300;
       if (s.seat === 3) v -= 200; else if (s.seat === 1) v += 1500; // 客滿＝進不去，排到最後
-    }
-    if (p.open == null) v += 150; // 營業時間未知，稍微往後
+      // 剛有人回報、而且不是偏熱或客滿：代表「有人進去過、現在開著」，比沒有任何資訊的地點可靠
+      if (s.cold !== 1 && s.seat !== 1) v -= 150;
+    } else if (p.open == null) v += 150; // 沒回報、營業時間又未知，稍微往後
     return v;
   }
 
@@ -148,6 +154,14 @@
   var TAKEAWAY = /50嵐|五十嵐|coco(?![a-z])|都可|清心福全|可不可|迷客夏|milk ?sho|大苑子|茶湯會|麻古|macu|comebuy|comebuy|珍煮丹|鶴茶樓|一沐日|萬波|wanpo|得正|烏弄|五桐號|先喝道|老賴茶棧|茶的魔手|橘子工坊|水巷茶弄|天仁茗茶|貢茶|gong ?cha|日出茶太|chatime|龜記|春陽茶事|再睡5分鐘|再睡五分鐘|圓石|truedan|kebuke|comebuy|康青龍|鮮茶道|presotea|清原|茶聚|十杯|樺達|幸福堂|老虎堂|tiger sugar|手搖|茶飲|飲料店|冷飲|紅茶冰|青蛙撞奶|大茗|上宇林|八曜和茶|有飲/i;
   function isTakeaway(name) { return TAKEAWAY.test(name || ''); }
 
+  /** 分店或路名，用來分辨同名的店：先用 branch，沒有就用路名＋門牌。 */
+  function branchLabel(t) {
+    var b = t['branch:zh'] || t.branch || '';
+    if (b) return /[店門市]$/.test(b) ? b : b + '店';
+    var s = t['addr:street'] || '';
+    return s ? s + (t['addr:housenumber'] ? ' ' + String(t['addr:housenumber']).replace(/號$/, '') + ' 號' : '') : '';
+  }
+
   /** 把 Overpass 回傳的元素轉成地點。名稱、營業時間只當純文字使用。 */
   function parsePlaces(json, origin) {
     var TYPE = { cafe: '咖啡廳', convenience: '便利商店' };
@@ -165,7 +179,8 @@
       var p = {
         id: id, kind: kind, typeLabel: TYPE[kind], lat: lat, lon: lon,
         name: t['name:zh-Hant'] || t.name || t['name:zh'] || t.brand || TYPE[kind],
-        hours: t.opening_hours || ''
+        hours: t.opening_hours || '',
+        branch: branchLabel(t)
       };
       p.dist = distance(origin, p);
       out.push(p);

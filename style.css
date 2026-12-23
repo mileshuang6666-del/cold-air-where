@@ -154,7 +154,7 @@ p, h2 { text-wrap: pretty; }
 
 .rows { list-style: none; margin: 0; padding: 0; }
 .row {
-  display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center;
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center;
   position: relative; width: 100%; min-height: 68px; padding: 12px 0; text-align: left;
   border: 0; background: none; border-radius: var(--r-m);
   transition: background var(--t-quick) var(--ease);
@@ -164,7 +164,9 @@ p, h2 { text-wrap: pretty; }
 /* 分隔線從文字起點開始，不切過圖示 */
 .row::after { content: ''; position: absolute; left: 52px; right: 0; bottom: 0; height: 1px; background: var(--line); }
 .row .name { font-size: 16px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
-.row .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 中間欄可以縮，副標放不下就換行，不把右側狀態擠出畫面 */
+.row > span:nth-child(2) { min-width: 0; }
+.row .sub { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .row .side { display: grid; justify-items: end; gap: 3px; white-space: nowrap; }
 .row .side-note { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .st { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 9px 0 7px; border-radius: 13px; font-size: 13px; color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, #fff); }
