@@ -3,48 +3,59 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#f9f9f7">
+  <meta name="theme-color" content="#f7faff">
   <title>冷氣在哪裡</title>
   <meta name="description" content="夏天在外面熱到不行時，快速找到附近能進去、能久坐、有冷氣的咖啡廳和便利商店。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
   <link rel="stylesheet" href="vendor/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
-  <div class="app">
+  <div class="app" id="app" data-view="list" data-snap="half">
     <div class="map-wrap">
       <div id="map" role="region" aria-label="附近咖啡廳與便利商店的地圖"></div>
+      <div class="topbar" id="topbar">
+        <button type="button" class="loc" id="btn-where" aria-label="更改起點">
+          <span class="loc-ic" id="loc-ic"></span>
+          <b id="loc-name">台北車站</b>
+          <span class="loc-count" id="loc-count"></span>
+        </button>
+        <button type="button" class="fab" id="btn-locate" aria-label="重新定位"></button>
+      </div>
+      <button type="button" class="fab fab-back" id="btn-back-map" aria-label="回到清單" hidden></button>
       <button type="button" class="search-here" id="btn-search-here" hidden>搜尋這個區域</button>
-      <button type="button" class="fab" id="btn-locate" aria-label="重新定位"></button>
     </div>
 
-    <section class="sheet" id="sheet" data-snap="half" aria-label="地點">
+    <section class="sheet" id="sheet" aria-label="地點">
       <button type="button" class="grip" id="grip" aria-label="展開或收合地點面板"></button>
 
       <div class="view" id="view-list">
         <header class="head">
-          <h1 class="title">冷氣在哪裡</h1>
-          <p class="status" id="status" aria-live="polite"></p>
+          <h1 class="title" id="list-title">現在最涼</h1>
+          <p class="head-note">冷度・空位・距離</p>
         </header>
+        <div id="hero"></div>
         <div class="sort" role="radiogroup" aria-label="排序方式" id="sort"></div>
+        <p class="status" id="status" aria-live="polite"></p>
         <p class="notice" id="notice" role="status" hidden></p>
-        <form class="manual" id="manual" hidden>
-          <label class="sr-only" for="manual-q">輸入地點</label>
-          <input id="manual-q" name="q" type="search" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="輸入地點，例如：西門站">
-          <button type="submit" class="btn">搜尋</button>
-        </form>
         <ul class="rows" id="rows"></ul>
         <div class="foot" id="foot"></div>
       </div>
 
-      <div class="view" id="view-info" hidden></div>
-      <div class="view" id="view-report" hidden></div>
+      <div class="view" id="view-next" hidden></div>
     </section>
+
+    <div class="page" id="view-info" hidden></div>
+    <div class="page" id="view-report" hidden></div>
+    <div class="page" id="view-where" hidden></div>
   </div>
 
   <p class="sr-only" id="map-summary" aria-live="polite"></p>
 
   <script src="vendor/leaflet.js"></script>
-  <script src="lib.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="lib.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

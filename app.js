@@ -32,16 +32,6 @@
     return n;
   }
 
-  /** 冷度訊號格：n 格亮（0 到 3）。內容只有數字，沒有外部資料。 */
-  function bars(n) {
-    var h = [6, 10, 14], s = '<svg viewBox="0 0 18 16" aria-hidden="true" focusable="false">';
-    for (var i = 0; i < 3; i++) {
-      s += '<rect x="' + (1 + i * 6) + '" y="' + (15 - h[i]) + '" width="4" height="' + h[i] +
-        '" rx="1" fill="currentColor"' + (i < n ? '' : ' opacity=".25"') + '/>';
-    }
-    return s + '</svg>';
-  }
-
   /* ---------- 回報儲存 ---------- */
   var KEY = 'cal:reports:v1';
   var Store = {
@@ -69,6 +59,8 @@
   var map = L.map('map', { zoomControl: false }).setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lon], 16);
   // 手機用兩指縮放；只有滑鼠才顯示縮放按鈕
   if (window.matchMedia('(hover: hover) and (pointer: fine)').matches) L.control.zoom({ position: 'topright' }).addTo(map);
+  // 圖磚：OpenStreetMap 標準圖磚（依其使用政策標示來源），用 CSS 濾鏡調成淺藍灰底圖
+  map.attributionControl.setPrefix('<a href="https://leafletjs.com" target="_blank" rel="noopener">Leaflet</a>');
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者'
@@ -82,17 +74,24 @@
     else map.flyTo([lat, lon], z, { duration: 0.6 });
   }
 
-  /* 圖示：同一套線條（24 格、線寬 1.75、圓角端點） */
+  /* 圖示：同一套線條（24 格、圓角端點） */
   var ICONS = {
     snow: '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25L3.8 16.75M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5"/>',
-    mild: '<path d="M12 2.5v19M3.8 7.25l16.4 9.5M20.2 7.25L3.8 16.75"/>',
+    mild: '<path d="M17.7 7.7a2.5 2.5 0 1 1 1.8 4.3H2M9.6 4.6A2 2 0 1 1 11 8H2M12.6 19.4A2 2 0 1 0 14 16H2"/>',
     heat: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/>',
     full: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
     cafe: '<path d="M5 9h11v5.5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16M8.5 3.5v2.5M12.5 3.5v2.5"/>',
-    locate: '<path d="M20.5 3.5L3.6 10.4l6.8 3.2 3.2 6.8z"/>',
+    shop: '<path d="M4 9.5l1.6-5.5h12.8L20 9.5M5 12.5V20h14v-7.5"/><path d="M4 9.5a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0 2.67 2.67 0 0 0 5.33 0M10 20v-4.5h4V20"/>',
+    seat: '<path d="M20 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v3"/><path d="M2 11v5a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H6v-2a2 2 0 0 0-4 0zM4 18v2M20 18v2"/>',
+    locate: '<path d="M21 3L3.5 10.2l7.2 3.1 3.1 7.2z"/>',
+    pin: '<path d="M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+    search: '<circle cx="11" cy="11" r="7.5"/><path d="M20.5 20.5l-4.2-4.2"/>',
+    arrow: '<path d="M5 12h14M12.5 5.5L19 12l-6.5 6.5"/>',
+    back: '<path d="M15 5.5L8.5 12l6.5 6.5"/>',
+    next: '<path d="M9 5.5l6.5 6.5L9 18.5"/>',
+    check: '<path d="M20 6.5L9.5 17 4 11.5"/>',
     close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
-    walk: '<circle cx="13" cy="4.5" r="1.75"/><path d="M9.5 21l2-5.5-2.5-2.5 1.5-5 3 3 3 1M10.5 8L7 9.5v3M14 15.5l1.5 5.5"/>',
-    shop: '<path d="M4 9.5l1.6-5.5h12.8L20 9.5M5 12.5V20h14v-7.5"/><path d="M4 9.5a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0 2.67 2.67 0 0 0 5.33 0M10 20v-4.5h4V20"/>'
+    walk: '<circle cx="13" cy="4.5" r="1.75"/><path d="M9.5 21l2-5.5-2.5-2.5 1.5-5 3 3 3 1M10.5 8L7 9.5v3M14 15.5l1.5 5.5"/>'
   };
   function icon(name) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + ICONS[name] + '</svg>';
@@ -104,14 +103,37 @@
     if (s.cold === 3) return { tone: 'c3', icon: 'snow', text: '很冷' };
     if (s.cold === 2) return { tone: 'c2', icon: 'mild', text: '剛好' };
     if (s.cold === 1) return { tone: 'c1', icon: 'heat', text: '偏熱' };
-    return { tone: 'c2', icon: 'mild', text: CAL.SEAT_LABEL[s.seat] };
+    return { tone: 'c2', icon: 'seat', text: CAL.SEAT_LABEL[s.seat] };
+  }
+  function kindIcon(p) { return p.kind === 'cafe' ? 'cafe' : 'shop'; }
+  function fracOf(s) { return s && s.cold ? [0, 0.2, 0.55, 0.88][s.cold] : 0; }
+  function navUrl(p) { return 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + p.lat + ',' + p.lon; }
+
+  /** 弧形冷度刻度盤（270°，左下偏熱 → 右下很冷）。frac 0 到 1；big 是地點資訊用的大刻度盤（含外圈刻度）。 */
+  var dialN = 0;
+  function dial(frac, big) {
+    var W = big ? 300 : 128, H = big ? 290 : 128, cx = W / 2, cy = big ? 150 : 64, R = big ? 92 : 50, sw = big ? 18 : 12, id = 'dg' + (++dialN);
+    function pt(a, r) { var t = a * Math.PI / 180; return (cx + r * Math.cos(t)).toFixed(1) + ' ' + (cy + r * Math.sin(t)).toFixed(1); }
+    function arc(a0, a1) { return 'M' + pt(a0, R) + 'A' + R + ' ' + R + ' 0 ' + (a1 - a0 > 180 ? 1 : 0) + ' 1 ' + pt(a1, R); }
+    var s = '<svg class="dial" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true" focusable="false"><defs><linearGradient id="' + id + '" gradientUnits="userSpaceOnUse" x1="' + (cx - R) + '" x2="' + (cx + R) + '" y1="0" y2="0"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#9be3ff"/></linearGradient></defs>';
+    if (big) for (var i = 0; i <= 12; i++) {
+      var a = 135 + i * 22.5, major = i % 3 === 0;
+      s += '<path d="M' + pt(a, R + 21) + 'L' + pt(a, R + (major ? 33 : 28)) + '" stroke="#fff" stroke-opacity="' + (major ? 0.9 : 0.55) + '" stroke-width="2" stroke-linecap="round"/>';
+    }
+    s += '<path d="' + arc(135, 405) + '" fill="none" stroke="#fff" stroke-opacity=".3" stroke-width="' + sw + '" stroke-linecap="round"/>';
+    if (frac > 0) {
+      var end = 135 + 270 * frac, k = pt(end, R).split(' ');
+      s += '<path d="' + arc(135, end) + '" fill="none" stroke="url(#' + id + ')" stroke-width="' + sw + '" stroke-linecap="round"/>' +
+        '<circle cx="' + k[0] + '" cy="' + k[1] + '" r="' + (big ? 15 : 10) + '" fill="#fff"/><circle cx="' + k[0] + '" cy="' + k[1] + '" r="' + (big ? 6.5 : 4.5) + '" fill="#4880f7"/>';
+    }
+    return s + '</svg>';
   }
 
   function renderMarkers() {
     pinLayer.clearLayers();
-    var placed = [], W = 78, H = 34;
+    var placed = [], W = 46, H = 46;
     var list = CAL.sortPlaces(visiblePlaces(), 'best', state.sums);
-    // 選取中的排最前面，保證它拿到標籤；其餘照綜合排序，重疊的退成圓點
+    // 選取中的排最前面，保證它拿到完整標記；其餘照綜合排序，重疊的退成色點
     list.sort(function (a, b) { return (b.id === state.selected) - (a.id === state.selected); });
     list.forEach(function (p, rank) {
       var s = state.sums.get(p.id), st = statusOf(s), sel = p.id === state.selected, html, asTag = false;
@@ -120,47 +142,49 @@
         asTag = sel || !placed.some(function (q) { return Math.abs(q.x - pt.x) < W && Math.abs(q.y - pt.y) < H; });
         if (asTag) placed.push(pt);
       }
-      if (asTag && st) html = '<span class="mk mk--' + st.tone + (sel ? ' mk--sel' : '') + '">' + icon(st.icon) + '<b>' + st.text + '</b></span>';
-      else if (asTag) html = '<span class="mk mk--none mk--sel">' + icon(p.kind === 'cafe' ? 'cafe' : 'shop') + '</span>';
-      else html = '<span class="dot' + (st ? ' dot--' + st.tone : '') + '"></span>';
+      if (asTag) {
+        html = '<span class="mk mk--' + (st ? st.tone : 'none') + (sel ? ' mk--sel' : '') + '">' + icon(st ? st.icon : kindIcon(p)) + (sel ? '<span class="mk-name"></span>' : '') + '</span>';
+      } else html = '<span class="dot' + (st ? ' dot--' + st.tone : '') + '"></span>';
       var title = p.name + '，' + (st ? st.text : '尚無回報');
-      L.marker([p.lat, p.lon], {
+      var m = L.marker([p.lat, p.lon], {
         icon: L.divIcon({ className: 'mk-wrap', html: html, iconSize: [0, 0] }),
         title: title, alt: title, keyboard: true, zIndexOffset: sel ? 2000 : asTag ? 1000 - rank : st ? 200 : 0
       }).on('click', function () { openInfo(p.id); }).addTo(pinLayer);
+      if (sel) { var n = m.getElement() && m.getElement().querySelector('.mk-name'); if (n) n.textContent = p.name; }
     });
   }
 
   function renderMe() {
     if (meMarker) { meMarker.remove(); meMarker = null; }
-    if (!state.user) return;
-    meMarker = L.marker([state.user.lat, state.user.lon], {
-      icon: L.divIcon({ className: '', html: '<span class="me"></span>', iconSize: [16, 16], iconAnchor: [8, 8] }),
-      interactive: false, keyboard: false, title: '你的位置'
+    var o = state.user || state.manual;
+    if (!o) return;
+    meMarker = L.marker([o.lat, o.lon], {
+      icon: L.divIcon({ className: 'mk-wrap', html: '<span class="me"></span>', iconSize: [0, 0] }),
+      interactive: false, keyboard: false, title: state.user ? '你的位置' : '起點', zIndexOffset: 100
     }).addTo(map);
   }
 
   /* ---------- 面板切換 ---------- */
-  var sheet = $('#sheet');
+  var sheet = $('#sheet'), app = $('#app');
   function setSnap(snap) {
     state.snap = snap;
-    sheet.dataset.snap = snap;
+    app.dataset.snap = snap;
     setTimeout(function () { map.invalidateSize({ animate: false }); }, 280);
   }
   var dragged = false;
   $('#grip').addEventListener('click', function () {
     if (dragged) { dragged = false; return; }
+    if (state.view !== 'list') return;
     setSnap(state.snap === 'half' ? 'full' : state.snap === 'full' ? 'peek' : 'half');
   });
 
   /* 面板拖曳：跟著手指 1:1 移動，放開時依速度推算落點再吸附（peek／half／full）。桌機側欄不啟用。 */
   (function () {
     var d = null, SNAPS = ['peek', 'half', 'full'];
-    function px(n) { var vh = window.innerHeight; return n === 'peek' ? 96 : n === 'full' ? vh * 0.84 : vh * 0.46; }
+    function px(n) { var vh = app.clientHeight; return n === 'peek' ? 96 : n === 'full' ? vh * 0.88 : vh * 0.614; }
     function band(over, dim) { return (over * dim * 0.55) / (dim + 0.55 * Math.abs(over)); }
     sheet.addEventListener('pointerdown', function (e) {
-      if (window.innerWidth >= 880 || !e.target.closest('.grip, .head, .info-head')) return;
-      if (e.target.closest('.close')) return;
+      if (state.view !== 'list' || !e.target.closest('.grip, .head')) return;
       d = { id: e.pointerId, y: e.clientY, h: sheet.getBoundingClientRect().height, hist: [[e.timeStamp, e.clientY]], moved: false };
     });
     sheet.addEventListener('pointermove', function (e) {
@@ -193,11 +217,13 @@
     sheet.addEventListener('pointercancel', end);
   })();
 
+  var VIEWS = ['list', 'next', 'info', 'report', 'where'];
   function showView(name) {
     state.view = name;
-    ['list', 'info', 'report'].forEach(function (v) { $('#view-' + v).hidden = v !== name; });
-    if (name === 'info') setSnap('half');
-    if (name === 'report') setSnap('full');
+    VIEWS.forEach(function (v) { $('#view-' + v).hidden = v !== name; });
+    app.dataset.view = name;
+    $('#btn-back-map').hidden = name !== 'next';
+    if (name === 'list' || name === 'next') setTimeout(function () { map.invalidateSize({ animate: false }); }, 280);
     updateSearchHere();
   }
 
@@ -207,6 +233,7 @@
     state.infoNote = note || '';
     showView('info');
     render();
+    $('#view-info').scrollTop = 0;
     var p = placeById(id);
     if (p) moveTo(p.lat, p.lon);
     var h = $('#view-info .place-name');
@@ -218,18 +245,32 @@
     var next = CAL.nextBest(visiblePlaces(), state.skipped, state.sums);
     if (!next) { state.notice = '附近沒有其他適合的地點了，這是全部清單。'; backToList(); return; }
     var skipped = state.skipped;
+    if (state.view === 'next') { state.selected = next.id; render(); moveTo(next.lat, next.lon); return; }
     openInfo(next.id, false, '換成下一家最適合的地點。');
     state.skipped = skipped;
+  }
+  /** 進不去之後：在地圖上直接推薦下一家（換這一家）。 */
+  function openNext(id, from) {
+    state.selected = id;
+    state.nextFrom = from;
+    state.justReported = false; state.infoNote = '';
+    showView('next');
+    render();
+    var p = placeById(id);
+    if (p) setTimeout(function () { moveTo(p.lat, p.lon); }, 300);
+    var h = $('#view-next .next-title');
+    if (h) h.focus({ preventScroll: true });
   }
   function backToList() {
     state.skipped = [];
     state.selected = null;
+    state.nextFrom = null;
     state.justReported = false;
     state.infoNote = '';
     showView('list');
     render();
   }
-  function openReport(arrival) { state.arrival = !!arrival; showView('report'); renderReport(); var f = $('#view-report .place-name'); if (f) f.focus({ preventScroll: true }); }
+  function openReport(arrival) { state.arrival = !!arrival; showView('report'); renderReport(); $('#view-report').scrollTop = 0; var f = $('#view-report .r-title'); if (f) f.focus({ preventScroll: true }); }
 
   function placeById(id) { return state.places.filter(function (p) { return p.id === id; })[0]; }
 
@@ -255,42 +296,70 @@
     return parts.join('，');
   }
 
+  /** 漸層主卡：店名、步行時間、空位、回報時間、前往鈕，右側是冷度刻度盤。點卡片看地點資訊。 */
+  function heroCard(p, sub) {
+    var s = state.sums.get(p.id), st = statusOf(s);
+    var card = el('div', { class: 'hero' });
+    var facts = el('div', { class: 'hero-facts' });
+    if (s && s.seat) {
+      var chip = el('span', { class: 'hero-chip' });
+      chip.innerHTML = icon(s.seat === 1 ? 'full' : 'seat');
+      chip.appendChild(el('span', {}, CAL.SEAT_LABEL[s.seat]));
+      facts.appendChild(chip);
+    }
+    facts.appendChild(el('span', { class: 'hero-age' }, st ? CAL.ageText(Date.now() - s.latest) + '回報' : (p.open == null ? '營業時間未知' : '尚無回報')));
+    var go = el('a', { class: 'hero-go', href: navUrl(p), target: '_blank', rel: 'noopener', 'aria-label': '前往 ' + p.name, onclick: function () { startTrip(p.id); } }, el('span', {}, '前往'));
+    go.insertAdjacentHTML('beforeend', icon('arrow'));
+    var dl = el('div', { class: 'hero-dial' });
+    dl.innerHTML = dial(fracOf(s), false) + '<div class="dial-mid">' + (st ? icon(st.icon) + '<b></b>' : '<b class="small"></b>') + '</div>';
+    dl.querySelector('b').textContent = st ? st.text : '尚無回報';
+    card.append(
+      el('button', { type: 'button', class: 'hero-open', 'aria-label': p.name + '，看地點資訊', onclick: function () { openInfo(p.id); } }),
+      el('p', { class: 'hero-name' }, p.name),
+      el('p', { class: 'hero-sub' }, sub || ((p.branch || p.typeLabel) + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘')),
+      facts, go, dl);
+    return card;
+  }
+
   function rowFor(p) {
     var s = state.sums.get(p.id), st = statusOf(s);
-    var glyph = el('span', { class: 'glyph' });
-    glyph.innerHTML = icon(p.kind === 'cafe' ? 'cafe' : 'shop');
+    var tile = el('span', { class: 'tile' + (st ? ' t-' + st.tone : '') });
+    tile.innerHTML = '<i>' + icon(kindIcon(p)) + '</i>';
     var side;
     if (st) {
-      var chip = el('span', { class: 'st st--' + st.tone });
-      chip.innerHTML = icon(st.icon) + '<b>' + st.text + '</b>';
       var extra = (s.seat && s.seat !== 1 && s.cold ? CAL.SEAT_LABEL[s.seat] + '・' : '') + CAL.ageText(Date.now() - s.latest);
-      side = el('span', { class: 'side' }, chip, el('span', { class: 'side-note' }, extra));
+      side = el('span', { class: 'side t-' + st.tone }, el('b', { class: 'st' }, st.text), el('span', { class: 'side-note' }, extra));
     } else {
       side = el('span', { class: 'side' }, el('span', { class: 'side-note' }, p.open == null ? '營業時間未知' : '尚無回報'));
     }
     var label = p.name + (p.branch ? ' ' + p.branch : '') + '，' + p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘，' + (s ? reportText(s) : '尚無回報') + (p.open == null ? '，營業時間未知' : '');
     return el('li', {},
-      el('button', { type: 'button', class: 'row', 'aria-label': label, onclick: function () { openInfo(p.id); } },
-        glyph,
-        el('span', {}, el('span', { class: 'name' }, p.name), el('br'),
-          el('span', { class: 'sub' }, (p.branch || p.typeLabel) + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘' + (p.open == null && st ? '・營業時間未知' : ''))),
+      el('button', { type: 'button', class: 'row card', 'aria-label': label, onclick: function () { openInfo(p.id); } },
+        tile,
+        el('span', {}, el('span', { class: 'name' }, p.name),
+          el('span', { class: 'sub' }, (p.branch || p.typeLabel) + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘'),
+          p.open == null && st ? el('span', { class: 'sub2' }, '營業時間未知') : null),
         side));
   }
 
+  function renderLoc(count) {
+    $('#loc-name').textContent = state.user ? '目前位置' : state.manual ? state.manual.name : '台北車站';
+    $('#loc-count').textContent = count == null ? '' : count + ' 個地點';
+  }
+
   function renderList() {
-    var rows = $('#rows'), status = $('#status'), notice = $('#notice'), foot = $('#foot');
-    rows.replaceChildren();
+    var rows = $('#rows'), status = $('#status'), notice = $('#notice'), foot = $('#foot'), hero = $('#hero');
+    rows.replaceChildren(); hero.replaceChildren();
     notice.hidden = !state.notice;
     notice.textContent = state.notice;
-    $('#manual').hidden = !state.askManual;
 
-    if (state.loading) { status.textContent = '正在找附近的咖啡廳和便利商店…'; foot.replaceChildren(); return; }
+    if (state.loading) { status.textContent = '正在找附近的咖啡廳和便利商店…'; foot.replaceChildren(); renderLoc(null); return; }
+    status.textContent = '';
     if (state.error) {
-      status.textContent = '';
       rows.appendChild(el('li', { class: 'empty' },
         el('strong', {}, '地點資料載入失敗'), state.error + ' 請確認網路後重試。',
         el('br'), el('button', { type: 'button', class: 'link', onclick: function () { loadPlaces(state.center); } }, '重新載入')));
-      foot.replaceChildren();
+      foot.replaceChildren(); renderLoc(null);
       return;
     }
 
@@ -298,18 +367,22 @@
     var hidden = state.places.length - shown.length;
     var sorted = CAL.sortPlaces(shown, state.sort, state.sums);
     var reported = shown.filter(function (p) { return state.sums.get(p.id); }).length;
-    status.replaceChildren(
-      el('span', {}, '附近 '), el('strong', {}, shown.length + ' 個地點'), el('span', {}, '，其中 '),
-      el('strong', {}, reported + ' 個'), el('span', {}, '有 90 分鐘內的回報' + (hidden ? '（另有 ' + hidden + ' 個未營業，已隱藏）' : '')));
+    renderLoc(shown.length);
     if (!shown.length) {
       rows.appendChild(el('li', { class: 'empty' }, el('strong', {}, '這個範圍找不到營業中的咖啡廳或便利商店'), '把地圖移到別的地方，再按「搜尋這個區域」。'));
     }
-    sorted.forEach(function (p) { rows.appendChild(rowFor(p)); });
+    // 主卡：綜合排序下最適合的一家（不含剛被回報客滿的）；清單在綜合排序時不重複它
+    var top = CAL.nextBest(shown, [], state.sums);
+    var topSt = top && statusOf(state.sums.get(top.id));
+    $('#list-title').textContent = topSt && topSt.tone === 'c3' ? '現在最涼' : '現在最推薦';
+    if (top) hero.appendChild(heroCard(top));
+    sorted.forEach(function (p) { if (!(state.sort === 'best' && top && p.id === top.id)) rows.appendChild(rowFor(p)); });
 
     var demoBtn = Store.hasDemo()
       ? el('button', { type: 'button', class: 'link', onclick: function () { Store.clearDemo(); render(); } }, '清除範例回報')
       : el('button', { type: 'button', class: 'link', onclick: addDemo }, '載入範例回報（僅供展示排序效果）');
     foot.replaceChildren(
+      el('p', { id: 'summary' }, '附近 ' + shown.length + ' 個地點，其中 ' + reported + ' 個有 90 分鐘內的回報' + (hidden ? '（另有 ' + hidden + ' 個未營業，已隱藏）' : '') + '。'),
       el('p', {}, '地點資料來自 OpenStreetMap' + (coolmap ? '，冷氣與座位資訊來自環境部 Cool Map 開放資料' : '') + '。回報只存在這台裝置的瀏覽器，尚未與其他人共用，也不保證營業時間與冷氣狀況。'),
       shown.length ? demoBtn : null);
 
@@ -320,18 +393,6 @@
   }
 
   /* ---------- 地點資訊：結論 → 證據 → 細節 ---------- */
-  function meter(title, valueText, filled, warm, noteText, na) {
-    var head = el('div', { class: 'meter-head' }, el('h3', {}, title), el('b', { class: (warm ? 'hot' : '') + (na ? ' na' : '') }, valueText));
-    var box = el('div', {}, head);
-    if (filled != null) {
-      var bar = el('div', { class: 'bar' + (warm ? ' warm' : ''), role: 'img', 'aria-label': title + '：' + valueText });
-      for (var i = 0; i < 3; i++) bar.appendChild(el('i', { class: i < filled ? 'on' : '' }));
-      box.appendChild(bar);
-    }
-    if (noteText) box.appendChild(el('p', { class: 'meter-note' }, noteText));
-    return box;
-  }
-
   /** 一句話結論：使用者在高溫下只看這一行也能決定要不要去。 */
   function verdict(p, s) {
     if (s && s.seat === 1) return { text: '剛剛有人回報客滿，建議換一家', warm: true };
@@ -344,55 +405,103 @@
     return { text: '還沒有人回報，先看距離與營業時間', warm: false };
   }
 
+  function note(text, extra) {
+    var n = el('p', { class: 'done', role: 'status' });
+    n.innerHTML = icon('check');
+    n.appendChild(el('span', {}, text, extra ? el('span', {}, extra) : null));
+    return n;
+  }
+  function toneOfReport(r) {
+    var seat = r.seat != null ? r.seat : r.crowd;
+    if (seat === 1) return { tone: 'full', icon: 'full' };
+    if (r.cold === 3) return { tone: 'c3', icon: 'snow' };
+    if (r.cold === 2) return { tone: 'c2', icon: 'mild' };
+    if (r.cold === 1) return { tone: 'c1', icon: 'heat' };
+    return { tone: 'c2', icon: 'seat' };
+  }
+  function ageShort(ms) { var m = Math.round(ms / 60000); return m < 1 ? '剛剛' : m < 60 ? m + ' 分' : (Math.round(m / 6) / 10) + ' 時'; }
+
   function renderInfo() {
-    var box = $('#view-info'), p = placeById(state.selected);
+    var box = $('#view-info'), p = placeById(state.selected), keep = box.scrollTop;
     box.replaceChildren();
     if (!p) { box.appendChild(el('p', { class: 'empty' }, '找不到這個地點，請回到清單。')); return; }
-    var s = state.sums.get(p.id);
+    var s = state.sums.get(p.id), st = statusOf(s), v = verdict(p, s), now = Date.now();
     var all = Store.list(p.id).sort(function (a, b) { return b.t - a.t; });
-    var v = verdict(p, s);
-    var age = s ? CAL.ageText(Date.now() - s.latest) + '回報' : null;
+    var live = all.filter(function (r) { return now - r.t <= CAL.TTL; });
 
-    var closeBtn = el('button', { type: 'button', class: 'close', 'aria-label': '回到清單', onclick: backToList });
-    closeBtn.innerHTML = icon('close');
-    box.appendChild(el('header', { class: 'info-head' },
-      el('div', {},
+    // 結論：上半藍色主視覺，刻度盤中間是現在的狀態，下面一句話
+    var hero = el('div', { class: 'i-hero' },
+      el('span', { class: 'round', style: 'left:210px;top:-90px;width:300px;height:300px;background:#ffffff14' }),
+      el('span', { class: 'round', style: 'left:-110px;top:200px;width:270px;height:270px;background:#ffffff0f' }));
+    var backBtn = el('button', { type: 'button', class: 'icon-btn close', 'aria-label': '回到清單', onclick: backToList });
+    backBtn.innerHTML = icon('back');
+    hero.appendChild(el('header', { class: 'i-top info-head' }, backBtn,
+      el('div', { style: 'min-width:0' },
         el('h2', { class: 'place-name', tabindex: '-1' }, p.name),
-        el('p', { class: 'place-meta' }, (p.branch ? p.branch + '・' : '') + p.typeLabel + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘・' + CAL.distText(p.dist) + '・' + (p.open === true ? '營業中' : '營業時間未知'))),
-      closeBtn));
-    if (state.justReported) box.appendChild(el('p', { class: 'done', role: 'status' }, '已收到你的回報。', el('span', {}, '它會在 90 分鐘內影響這裡的排序。')));
-    if (state.infoNote) box.appendChild(el('p', { class: 'done', role: 'status' }, state.infoNote));
+        el('p', { class: 'place-meta' }, (p.branch ? p.branch + '・' : '') + p.typeLabel + '・' + (p.open === true ? '營業中' : '營業時間未知')))));
+    var dl = el('div', { class: 'i-dial', role: 'img', 'aria-label': '冷度：' + (s && s.cold ? CAL.COLD_LABEL[s.cold] : '尚無回報') });
+    dl.innerHTML = dial(fracOf(s), true) + '<div class="i-mid">' + icon(st ? st.icon : kindIcon(p)) + '<b></b><span class="verdict"></span></div><div class="i-ends"><span>偏熱</span><span>很冷</span></div>';
+    dl.querySelector('b').textContent = st ? st.text : '尚無回報';
+    if (!st) dl.querySelector('b').className = 'small';
+    dl.querySelector('.verdict').textContent = v.text;
+    hero.appendChild(dl);
+    box.appendChild(hero);
 
-    // 結論
-    var st0 = statusOf(s), vEl = el('p', { class: 'verdict verdict--' + (st0 ? st0.tone : 'none') });
-    vEl.innerHTML = icon(st0 ? st0.icon : (p.kind === 'cafe' ? 'cafe' : 'shop'));
-    vEl.appendChild(el('span', {}, v.text));
-    box.appendChild(vEl);
+    var body = el('div', { class: 'i-body' });
+    if (state.justReported) body.appendChild(note('已收到你的回報。', '它會在 90 分鐘內影響這裡的排序。'));
+    if (state.infoNote) body.appendChild(note(state.infoNote));
 
-    // 證據
-    box.appendChild(el('div', { class: 'meters' },
-      meter('冷氣強度', s && s.cold ? CAL.COLD_LABEL[s.cold] : '尚無回報', s && s.cold ? s.cold : 0, s && s.cold === 1, s && s.cold ? age : null, !(s && s.cold)),
-      meter('空位', s && s.seat ? CAL.SEAT_LABEL[s.seat] : '尚無回報', s && s.seat ? s.seat : 0, s && s.seat === 1, s && s.seat ? age : null, !(s && s.seat)),
-      meter('冷氣、座位（官方）', p.coolmap ? (p.ac ? '有冷氣' : '無冷氣') + '，' + (p.seats ? '有座位' : '座位未標示') : '尚無官方資料', null, false, p.coolmap ? '環境部 Cool Map' : null, !p.coolmap)));
-
-    // 決策
-    var nav = 'https://www.google.com/maps/dir/?api=1&travelmode=walking&destination=' + p.lat + ',' + p.lon;
-    box.appendChild(el('div', { class: 'actions two' },
-      (function () { var a = el('a', { class: 'btn', href: nav, target: '_blank', rel: 'noopener', onclick: function () { startTrip(p.id); } }); a.innerHTML = icon('walk'); a.appendChild(el('span', {}, '前往')); return a; })(),
-      el('button', { type: 'button', class: 'btn ghost', onclick: function () { another(p); } }, '換一家')));
+    // 證據：空位與距離、最近回報、官方資料
+    body.appendChild(el('div', { class: 'stats card' },
+      el('div', {}, el('b', { class: s && s.seat === 1 ? 'hot' : '' }, s && s.seat ? CAL.SEAT_LABEL[s.seat] : '尚無回報'), el('span', {}, '空位')),
+      el('div', {}, el('b', {}, '步行 ' + CAL.walkMin(p.dist) + ' 分鐘'), el('span', {}, CAL.distText(p.dist)))));
+    body.appendChild(el('div', { class: 'sec' }, el('h3', {}, '最近回報'),
+      el('span', {}, live.length ? '90 分鐘內 ' + live.length + ' 則' + (live.some(function (r) { return r.demo; }) ? '（含範例）' : '') : '回報 90 分鐘後失效')));
+    var slots = el('div', { class: 'slots card', role: 'list' });
+    for (var i = 0; i < 5; i++) {
+      var r = live[i], t = r && toneOfReport(r);
+      var cell = el('div', { class: 'slot ' + (t ? t.tone : 'none'), role: 'listitem', 'aria-label': r ? reportText({ cold: r.cold, seat: r.seat != null ? r.seat : r.crowd }) + '，' + CAL.ageText(now - r.t) : '沒有回報' },
+        el('span', {}, r ? ageShort(now - r.t) : '—'));
+      var pill = el('i'); pill.innerHTML = icon(t ? t.icon : 'snow'); cell.appendChild(pill);
+      slots.appendChild(cell);
+    }
+    body.appendChild(slots);
+    var off = el('div', { class: 'official card' + (p.coolmap ? '' : ' na') });
+    off.innerHTML = icon('check');
+    off.append(el('b', {}, '官方資料：' + (p.coolmap ? (p.ac ? '有冷氣' : '無冷氣') + '、' + (p.seats ? '有座位' : '座位未標示') : '尚無')), el('span', {}, '環境部 Cool Map'));
+    body.appendChild(off);
 
     // 細節
-    box.appendChild(el('p', { class: 'hours' }, '營業時間：' + (p.hours || '地圖資料未提供') + '。' + (s ? '共 ' + s.count + ' 則有效回報。' : '回報 90 分鐘後失效。')));
-    var reportList = el('details', { class: 'reports' }, el('summary', {}, '用戶回報列表（' + all.length + '）'));
-    if (!all.length) reportList.appendChild(el('p', { class: 'meter-note' }, '還沒有人回報這裡的狀況。'));
-    all.slice(0, 12).forEach(function (r) {
-      var expired = Date.now() - r.t > CAL.TTL;
-      reportList.appendChild(el('div', { class: 'report-item' },
-        el('span', {}, reportText({ cold: r.cold, seat: r.seat != null ? r.seat : r.crowd }), r.demo ? el('span', { class: 'tag' }, '範例') : null),
-        el('span', {}, CAL.ageText(Date.now() - r.t) + (expired ? '（已過期）' : ''))));
-    });
-    box.appendChild(reportList);
-    box.appendChild(el('button', { type: 'button', class: 'link', onclick: function () { openReport(false); } }, '已經在這裡？回報現況'));
+    body.appendChild(el('p', { class: 'hours' }, '營業時間：' + (p.hours || '地圖資料未提供') + '。' + (s ? '共 ' + s.count + ' 則有效回報。' : '')));
+    body.appendChild(el('button', { type: 'button', class: 'link', onclick: function () { openReport(false); } }, '已經在這裡？回報現況'));
+    box.appendChild(body);
+
+    // 決策
+    var go = el('a', { class: 'btn', href: navUrl(p), target: '_blank', rel: 'noopener', onclick: function () { startTrip(p.id); } });
+    go.innerHTML = icon('walk');
+    go.appendChild(el('span', {}, '前往・步行 ' + CAL.walkMin(p.dist) + ' 分鐘'));
+    box.appendChild(el('div', { class: 'i-actions actions two' }, go,
+      el('button', { type: 'button', class: 'btn soft ghost', onclick: function () { another(p); } }, '換一家')));
+    box.scrollTop = keep;
+  }
+
+  /* ---------- 換這一家：進不去之後，在地圖上直接推薦下一家 ---------- */
+  function renderNext() {
+    var box = $('#view-next'), p = placeById(state.selected), from = state.nextFrom;
+    box.replaceChildren();
+    if (!p) { backToList(); return; }
+    if (from) {
+      var said = el('p', { class: 'said', role: 'status' });
+      said.innerHTML = icon('check');
+      said.appendChild(el('span', {}, '已回報「' + from.name + '」客滿'));
+      box.appendChild(said);
+    }
+    box.appendChild(el('h2', { class: 'next-title', tabindex: '-1', style: 'outline:none' }, '換這一家'));
+    var more = from ? CAL.walkMin(p.dist) - CAL.walkMin(from.dist) : 0;
+    box.appendChild(heroCard(p, '步行 ' + CAL.walkMin(p.dist) + ' 分鐘' + (more > 0 ? '・多走 ' + more + ' 分鐘' : '')));
+    box.appendChild(el('div', { class: 'pair' },
+      el('button', { type: 'button', class: 'btn soft md', onclick: function () { another(p); } }, '再換一家'),
+      el('button', { type: 'button', class: 'btn plain md', onclick: backToList }, '回到清單')));
   }
 
   /* ---------- 前往與抵達：按下前往後記下目的地，回到這個頁面時主動詢問 ----------
@@ -417,16 +526,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden) checkArrival(); });
   window.addEventListener('focus', checkArrival);
 
-  /* ---------- 回報：冷度、空位各點一下 ---------- */
-  function choices(name, items) {
-    var wrap = el('div', { class: 'choices' });
-    items.forEach(function (it) {
-      var input = el('input', { type: 'radio', name: name, value: it[0], id: name + '-' + it[0] });
-      wrap.appendChild(el('label', { for: name + '-' + it[0] }, input, el('span', {}, it[1])));
-    });
-    return wrap;
-  }
-
+  /* ---------- 回報：冷度、空位各選一個再送出 ---------- */
   function saveReport(p, cold, seat) {
     Store.add({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), placeId: p.id, cold: cold, seat: seat, t: Date.now() });
     refreshSums();
@@ -438,21 +538,37 @@
     var next = CAL.nextBest(visiblePlaces(), state.skipped, state.sums);
     state.arrival = false;
     if (!next) { state.notice = '已回報客滿。附近暫時沒有其他營業中的地點。'; backToList(); return; }
-    openInfo(next.id, false, '已回報「' + p.name + '」客滿。這是附近最適合的下一家。');
+    openNext(next.id, p);
   }
 
   function renderReport() {
     var box = $('#view-report'), p = placeById(state.selected);
     box.replaceChildren();
     if (!p) { backToList(); return; }
+    function leave() { state.arrival = false; openInfo(p.id); }
     var err = el('p', { class: 'form-error', role: 'alert' });
-    var form = el('form', { novalidate: true },
-      el('fieldset', {}, el('legend', {}, '冷氣強度'), choices('cold', [['3', '很冷'], ['2', '剛好'], ['1', '偏熱']])),
-      el('fieldset', {}, el('legend', {}, '空位'), choices('seat', [['3', '有位子'], ['2', '位子不多'], ['1', '客滿']])),
-      err,
-      el('div', { class: 'actions' }, el('button', { type: 'submit', class: 'btn' }, '送出'),
-        el('button', { type: 'button', class: 'btn ghost', onclick: function () { state.arrival = false; openInfo(p.id); } }, state.arrival ? '略過' : '取消')),
-      el('button', { type: 'button', class: 'link warn', onclick: function () { cannotEnter(p); } }, '進不去？一鍵回報客滿，推薦下一家'));
+
+    var tiles = el('fieldset', { class: 'r-tiles' }, el('legend', { class: 'sr-only' }, '冷氣強度'));
+    [['1', '偏熱', 'heat', 'c1'], ['2', '剛好', 'mild', 'c2'], ['3', '很冷', 'snow', 'c3']].forEach(function (it) {
+      var lab = el('label', { class: 'r-tile t-' + it[3], for: 'cold-' + it[0] });
+      lab.innerHTML = '<i>' + icon(it[2]) + '</i><em>' + icon('check') + '</em>';
+      lab.insertBefore(document.createTextNode(it[1]), lab.lastChild);
+      tiles.appendChild(el('div', {}, el('input', { type: 'radio', name: 'cold', value: it[0], id: 'cold-' + it[0] }), lab));
+    });
+    var seats = el('fieldset', { class: 'r-seats' }, el('legend', { class: 'sr-only' }, '空位'));
+    [['3', '有位子', 'seat'], ['2', '位子不多', 'seat'], ['1', '客滿', 'full']].forEach(function (it) {
+      var lab = el('label', { class: 'r-seat', for: 'seat-' + it[0] });
+      lab.innerHTML = '<i>' + icon(it[2]) + '</i>';
+      lab.appendChild(document.createTextNode(it[1]));
+      seats.appendChild(el('div', {}, el('input', { type: 'radio', name: 'seat', value: it[0], id: 'seat-' + it[0] }), lab));
+    });
+    var submit = el('button', { type: 'submit', class: 'btn r-submit' }, el('span', {}, '送出回報'));
+    submit.insertAdjacentHTML('beforeend', icon('arrow'));
+    var cant = el('button', { type: 'button', class: 'r-cant card', onclick: function () { cannotEnter(p); } });
+    cant.innerHTML = '<span class="tile sm t-full"><i>' + icon('full') + '</i></span><span><b>進不去？</b><span>回報客滿，推薦下一家</span></span>' + icon('next');
+
+    var form = el('form', { novalidate: true }, tiles, el('h3', { class: 'r-q' }, '有位子嗎？'), seats, err, submit,
+      el('button', { type: 'button', class: 'r-skip', onclick: leave }, state.arrival ? '這次略過' : '取消'), cant);
     form.addEventListener('submit', function (e) {
       e.preventDefault();
       var d = new FormData(form), cold = d.get('cold'), seat = d.get('seat');
@@ -466,11 +582,20 @@
       state.justReported = true;
       openInfo(p.id, true);
     });
-    box.appendChild(el('button', { type: 'button', class: 'back', onclick: function () { state.arrival = false; openInfo(p.id); } }, '‹ 回到地點資訊'));
-    if (state.arrival) box.appendChild(el('p', { class: 'arrive', role: 'status' }, el('strong', {}, '你到了'), '那裡冷嗎？冷氣和空位各選一個，再按送出。'));
-    box.appendChild(el('h2', { class: 'place-name', tabindex: '-1' }, p.name));
-    box.appendChild(el('p', { class: 'place-meta', style: 'margin-bottom:20px' }, '回報只有這台裝置看得到，90 分鐘後失效。'));
-    box.appendChild(form);
+
+    var closeBtn = el('button', { type: 'button', class: 'icon-btn white close', 'aria-label': '回到地點資訊', onclick: leave });
+    closeBtn.innerHTML = icon('close');
+    var orb = el('div', { class: 'r-orb' }); orb.innerHTML = '<i><b>' + icon('snow') + '</b></i>';
+    var page = el('div', { class: 'r-page' },
+      el('span', { class: 'round', style: 'left:-70px;top:-60px;width:220px;height:220px;background:#ffffff29' }),
+      el('span', { class: 'round', style: 'left:270px;top:40px;width:200px;height:200px;background:#ffffff24' }),
+      el('div', { class: 'r-top' }, el('h2', {}, '回報現況'), closeBtn),
+      orb,
+      el('h2', { class: 'r-title', tabindex: '-1' }, '那裡冷嗎？'),
+      el('p', { class: 'r-sub' + (state.arrival ? ' arrive' : ''), role: state.arrival ? 'status' : null }, state.arrival ? el('span', {}, '你到了 ') : null, el('span', { class: 'place-name-plain' }, p.name)),
+      form,
+      el('p', { class: 'foot' }, '回報只有這台裝置看得到，90 分鐘後失效。'));
+    box.appendChild(page);
   }
 
   /* ---------- 範例回報（展示用，明確標示） ---------- */
@@ -495,6 +620,7 @@
     renderMarkers();
     if (state.view === 'list') renderList();
     else if (state.view === 'info') renderInfo();
+    else if (state.view === 'next') renderNext();
   }
 
   /* ---------- 載入地點 ---------- */
@@ -623,21 +749,33 @@
   function setGeo(v) { try { if (v) localStorage.setItem(GEO_KEY, v); else localStorage.removeItem(GEO_KEY); } catch (e) { /* 無法儲存 */ } }
 
   function useDefault(msg) {
-    state.askManual = !state.user;
-    if (state.user) { state.notice = msg; renderList(); return; }
-    if (state.manual) { state.notice = msg + '，目前以「' + state.manual.name + '」為起點。'; renderList(); return; }
-    state.notice = msg + '。輸入你在哪裡，或先看台北車站附近。';
-    map.setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lon], 16, { animate: false }); loadPlaces(DEFAULT_CENTER);
+    state.geoMsg = msg;
+    if (state.user) { state.notice = msg; if (state.view === 'list') renderList(); return; }
+    if (state.manual) {
+      state.notice = msg + '，目前以「' + state.manual.name + '」為起點。';
+      if (state.view === 'where') renderWhere(); else if (state.view === 'list') renderList();
+      return;
+    }
+    // 沒有定位也沒有手動起點：先載入台北車站附近，同時請使用者輸入地點
+    state.notice = '';
+    if (!state.places.length || state.loadedCenter !== DEFAULT_CENTER) { map.setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lon], 16, { animate: false }); loadPlaces(DEFAULT_CENTER); }
+    openWhere();
   }
 
   /* 手動輸入地點：先查內建的常用地點，查不到再問 OpenStreetMap 的地名服務。 */
-  var SPOTS = [['台北車站', 25.0478, 121.517], ['臺北車站', 25.0478, 121.517], ['北車', 25.0478, 121.517], ['西門', 25.0421, 121.5082], ['中山', 25.0527, 121.5204],
-    ['忠孝復興', 25.0416, 121.5437], ['忠孝新生', 25.0423, 121.5329], ['市政府', 25.0411, 121.5652], ['台北101', 25.0336, 121.5648], ['公館', 25.0147, 121.5343],
-    ['東門', 25.0338, 121.5288], ['古亭', 25.0263, 121.5229], ['士林', 25.0935, 121.5262], ['板橋', 25.0143, 121.4627], ['南港', 25.0521, 121.6069],
-    ['台中車站', 24.1369, 120.6869], ['台南車站', 22.9971, 120.2127], ['高雄車站', 22.6397, 120.3021], ['美麗島', 22.6315, 120.3019]];
+  var SPOTS = [['台北車站', 25.0478, 121.517, '捷運站', '中正區'], ['西門', 25.0421, 121.5082, '捷運站', '萬華區'], ['中山', 25.0527, 121.5204, '捷運站', '中山區'],
+    ['市政府', 25.0411, 121.5652, '捷運站', '信義區'], ['忠孝復興', 25.0416, 121.5437, '捷運站', '大安區'], ['忠孝新生', 25.0423, 121.5329, '捷運站', '中正區'],
+    ['台北101', 25.0336, 121.5648, '捷運站', '信義區'], ['公館', 25.0147, 121.5343, '捷運站', '中正區'], ['東門', 25.0338, 121.5288, '捷運站', '大安區'],
+    ['古亭', 25.0263, 121.5229, '捷運站', '中正區'], ['士林', 25.0935, 121.5262, '捷運站', '士林區'], ['板橋', 25.0143, 121.4627, '捷運站', '新北市板橋區'],
+    ['南港', 25.0521, 121.6069, '捷運站', '南港區'], ['台中車站', 24.1369, 120.6869, '火車站', '台中市中區'], ['台南車站', 22.9971, 120.2127, '火車站', '台南市東區'],
+    ['高雄車站', 22.6397, 120.3021, '火車站', '高雄市三民區'], ['美麗島', 22.6315, 120.3019, '捷運站', '高雄市新興區']];
+  var ALIAS = { '臺北車站': '台北車站', '北車': '台北車站', '台北101／世貿': '台北101', '101': '台北101' };
+  function spotKey(q) { var k = q.replace(/\s|捷運/g, '').replace(/站$/, ''); return ALIAS[k] || ALIAS[k + '站'] || (k === '台北車' ? '台北車站' : k); }
+  function spotLabel(sp) { return /站$/.test(sp[0]) ? sp[0] : sp[0] + '站'; }
+  function spotHit(sp) { return { name: sp[0], lat: sp[1], lon: sp[2] }; }
   async function geocode(q) {
-    var key = q.replace(/\s|捷運|站$/g, '');
-    for (var i = 0; i < SPOTS.length; i++) if (key && (SPOTS[i][0].replace(/站$/, '') === key || SPOTS[i][0] === q)) return { name: SPOTS[i][0], lat: SPOTS[i][1], lon: SPOTS[i][2] };
+    var key = spotKey(q);
+    for (var i = 0; i < SPOTS.length; i++) if (key && (SPOTS[i][0].replace(/站$/, '') === key || SPOTS[i][0] === key || SPOTS[i][0] === q)) return spotHit(SPOTS[i]);
     var ctrl = new AbortController(), timer = setTimeout(function () { ctrl.abort(); }, 8000);
     try {
       var r = await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tw&accept-language=zh-TW&q=' + encodeURIComponent(q), { signal: ctrl.signal });
@@ -646,29 +784,90 @@
     } catch (e) { /* 查不到就當作沒有結果 */ } finally { clearTimeout(timer); }
     return null;
   }
-  $('#manual').addEventListener('submit', async function (e) {
-    e.preventDefault();
-    var input = $('#manual-q'), q = input.value.trim();
-    if (!q) { input.focus(); return; }
-    state.notice = '正在找「' + q + '」…'; renderList();
-    var hit = await geocode(q);
-    if (!hit) { state.notice = '找不到「' + q + '」。換個寫法試試，例如捷運站名或路名。'; renderList(); input.focus(); return; }
-    state.manual = hit; state.askManual = true;
-    state.notice = '以「' + hit.name + '」為起點。按右下角的定位鈕可以改用目前位置。';
-    input.value = '';
+  function pickOrigin(hit) {
+    state.manual = hit;
+    state.notice = '以「' + hit.name + '」為起點。按右上角的定位鈕可以改用目前位置。';
+    state.selected = null; state.skipped = [];
+    showView('list');
+    renderMe();
     map.setView([hit.lat, hit.lon], 16, { animate: false });
     loadPlaces(hit);
-  });
+  }
+
+  /* 05 定位被拒／更改起點：整頁，輸入地點或從常用地點挑 */
+  function openWhere() { showView('where'); renderWhere(); $('#view-where').scrollTop = 0; }
+  function whereMatches(q) {
+    var k = spotKey(q || '');
+    return SPOTS.filter(function (sp) { return !k || sp[0].indexOf(k) >= 0 || k.indexOf(sp[0].replace(/站$/, '')) >= 0 || sp[4].indexOf(k) >= 0; });
+  }
+  function renderWhereList() {
+    var q = ($('#manual-q') || {}).value || '', list = $('#where-list'), hits = whereMatches(q.trim()).slice(0, 8);
+    $('#where-h').textContent = q.trim() ? '符合「' + q.trim() + '」' : '所有站點';
+    list.replaceChildren();
+    hits.forEach(function (sp) {
+      var b = el('button', { type: 'button', class: 'w-row card', onclick: function () { pickOrigin(spotHit(sp)); } });
+      b.innerHTML = '<span class="tile sm t-c3"><i>' + icon('pin') + '</i></span><span><b></b><span></span></span>' + icon('next');
+      b.querySelector('b').textContent = spotLabel(sp);
+      b.querySelector('span span').textContent = sp[3] + '・' + sp[4];
+      list.appendChild(el('li', {}, b));
+    });
+    if (!hits.length) list.appendChild(el('li', { class: 'empty' }, '內建地點沒有符合的，按鍵盤的搜尋用地名服務找找看。'));
+  }
+  function renderWhere() {
+    var box = $('#view-where');
+    box.replaceChildren();
+    var closeBtn = el('button', { type: 'button', class: 'icon-btn close', 'aria-label': '關閉，回到清單', onclick: backToList });
+    closeBtn.innerHTML = icon('close');
+    var st = el('span', { class: 'w-state', id: 'where-state' }); st.innerHTML = icon('locate');
+    st.appendChild(el('span', {}, state.user ? '目前使用定位' : (state.geoMsg || '定位沒有開啟')));
+    var pinDecor = el('span', { class: 'w-pin' }); pinDecor.innerHTML = '<i>' + icon('pin') + '</i>';
+    box.appendChild(el('div', { class: 'w-hero' },
+      el('span', { class: 'round', style: 'left:190px;top:-110px;width:320px;height:320px;background:#ffffff12' }),
+      el('span', { class: 'round', style: 'left:-120px;top:190px;width:260px;height:260px;background:#ffffff0f' }),
+      pinDecor, closeBtn,
+      el('h2', { tabindex: '-1' }, '你在哪裡？'),
+      el('p', {}, '沒開定位也沒關係，', el('br'), '告訴我地點，一樣找得到冷氣'),
+      st));
+
+    var form = el('form', { class: 'w-search manual', id: 'manual', role: 'search' });
+    form.innerHTML = icon('search');
+    var input = el('input', { id: 'manual-q', name: 'q', type: 'search', inputmode: 'search', enterkeyhint: 'search', autocomplete: 'off', 'aria-label': '輸入地點', placeholder: '輸入地點，例如：西門站' });
+    form.appendChild(input);
+    var msg = el('p', { class: 'w-msg', id: 'where-msg', role: 'status' }, state.manual ? '目前以「' + state.manual.name + '」為起點。' : '');
+    input.addEventListener('input', renderWhereList);
+    form.addEventListener('submit', async function (e) {
+      e.preventDefault();
+      var q = input.value.trim();
+      if (!q) { input.focus(); return; }
+      msg.textContent = '正在找「' + q + '」…';
+      var hit = await geocode(q);
+      if (!hit) { msg.textContent = '找不到「' + q + '」。換個寫法試試，例如捷運站名或路名。'; input.focus(); return; }
+      pickOrigin(hit);
+    });
+    var here = el('button', { type: 'button', class: 'w-here', onclick: function () { locate(false); } });
+    here.innerHTML = '<i>' + icon('locate') + '</i><span><b>使用目前位置</b><span>點一下，再要求一次定位權限</span></span>' + icon('next');
+    var pills = el('div', { class: 'pills' });
+    ['台北車站', '西門', '中山', '市政府'].forEach(function (name) {
+      var sp = SPOTS.filter(function (x) { return x[0] === name; })[0];
+      pills.appendChild(el('button', { type: 'button', class: 'pill' + (state.manual && state.manual.name === name ? ' on' : ''), onclick: function () { pickOrigin(spotHit(sp)); } }, spotLabel(sp)));
+    });
+    box.appendChild(el('div', { class: 'w-body' }, form, msg, here,
+      el('h3', { class: 'w-h' }, '常用地點'), pills,
+      el('h3', { class: 'w-h', id: 'where-h' }, '所有站點'), el('ul', { class: 'w-list', id: 'where-list' })));
+    renderWhereList();
+  }
 
   function locate(auto) {
     if (!navigator.geolocation) { useDefault('這個瀏覽器不支援定位'); return; }
     if (auto === true && geoDenied()) { useDefault('上次沒有開啟定位'); return; }
     state.notice = '';
+    var ws = $('#where-state span'); if (ws && state.view === 'where') ws.textContent = '正在取得定位…';
     navigator.geolocation.getCurrentPosition(function (pos) {
       setGeo('');
       state.user = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-      state.manual = null; state.askManual = false;
+      state.manual = null; state.geoMsg = '';
       state.notice = '';
+      if (state.view === 'where') showView('list');
       renderMe();
       moveTo(state.user.lat, state.user.lon, 16);
       loadPlaces(state.user);
@@ -693,12 +892,17 @@
   });
   $('#btn-locate').innerHTML = icon('locate');
   $('#btn-locate').addEventListener('click', function () { locate(false); });
+  $('#loc-ic').innerHTML = icon('pin');
+  $('#btn-where').addEventListener('click', openWhere);
+  $('#btn-back-map').innerHTML = icon('back');
+  $('#btn-back-map').addEventListener('click', backToList);
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && state.view === 'report') openInfo(state.selected);
-    else if (e.key === 'Escape' && state.view === 'info') backToList();
+    if (e.key !== 'Escape') return;
+    if (state.view === 'report') { state.arrival = false; openInfo(state.selected); }
+    else if (state.view !== 'list') backToList();
   });
-  setInterval(function () { if (!document.hidden && state.view !== 'report') render(); }, 60000);
+  setInterval(function () { if (!document.hidden && state.view !== 'report' && state.view !== 'where') render(); }, 60000);
 
   /* ---------- 啟動 ---------- */
   buildSort();
