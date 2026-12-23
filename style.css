@@ -339,7 +339,7 @@ input:checked + .r-seat i svg { display: block; }
 .r-cant { display: grid; grid-template-columns: 40px 1fr 24px; gap: 12px; align-items: center; width: 100%; min-height: 60px; padding: 8px 14px 8px 10.5px; margin-top: 2px; border-radius: 22px; text-align: left; transition: transform 100ms ease-out, box-shadow 100ms ease-out; }
 .r-cant:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--line-edge); }
 .r-cant b { display: block; font-size: 15px; font-weight: 900; line-height: 20px; }
-.r-cant span { display: block; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink-2); }
+.r-cant .tx span { display: block; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink-2); }
 .r-cant > svg { width: 24px; height: 24px; color: var(--ink-2); stroke-width: 2.25; }
 
 /* 05 手動輸入地點 */
@@ -363,7 +363,7 @@ input:checked + .r-seat i svg { display: block; }
 .w-here i { width: 44px; height: 44px; border-radius: 50%; background: var(--grad); color: #fff; display: grid; place-items: center; }
 .w-here i svg { width: 24px; height: 24px; stroke-width: 2; }
 .w-here b { display: block; font-size: 16px; font-weight: 900; line-height: 22px; color: var(--blue-ink); }
-.w-here span { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink-4); }
+.w-here .tx span { display: block; margin-top: 2px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink-4); }
 .w-here > svg { width: 24px; height: 24px; color: var(--blue-ink); stroke-width: 2.25; }
 .w-h { margin: 22px 4px 10px; font-size: 16px; font-weight: 900; line-height: 22px; }
 .w-msg { margin: 12px 4px 0; font-size: 13px; font-weight: 700; color: var(--ink-4); }
@@ -375,8 +375,8 @@ input:checked + .r-seat i svg { display: block; }
 .w-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .w-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) 24px; gap: 12px; align-items: center; width: 100%; min-height: 64px; padding: 8px 14px 8px 10.5px; border-radius: 22px; text-align: left; transition: transform 100ms ease-out, box-shadow 100ms ease-out; }
 .w-row:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--line-edge); }
-.w-row b { display: block; font-size: 16px; font-weight: 700; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.w-row span { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+.w-row b { display: block; color: var(--ink); font-size: 16px; font-weight: 700; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.w-row .tx span { display: block; margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--ink-2); }
 .w-row > svg { width: 24px; height: 24px; color: #9aa7c2; stroke-width: 2.25; }
 
 @media (prefers-reduced-motion: reduce) {

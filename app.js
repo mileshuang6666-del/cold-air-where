@@ -565,7 +565,7 @@
     var submit = el('button', { type: 'submit', class: 'btn r-submit' }, el('span', {}, '送出回報'));
     submit.insertAdjacentHTML('beforeend', icon('arrow'));
     var cant = el('button', { type: 'button', class: 'r-cant card', onclick: function () { cannotEnter(p); } });
-    cant.innerHTML = '<span class="tile sm t-full"><i>' + icon('full') + '</i></span><span><b>進不去？</b><span>回報客滿，推薦下一家</span></span>' + icon('next');
+    cant.innerHTML = '<span class="tile sm t-full"><i>' + icon('full') + '</i></span><span class="tx"><b>進不去？</b><span>回報客滿，推薦下一家</span></span>' + icon('next');
 
     var form = el('form', { novalidate: true }, tiles, el('h3', { class: 'r-q' }, '有位子嗎？'), seats, err, submit,
       el('button', { type: 'button', class: 'r-skip', onclick: leave }, state.arrival ? '這次略過' : '取消'), cant);
@@ -806,9 +806,9 @@
     list.replaceChildren();
     hits.forEach(function (sp) {
       var b = el('button', { type: 'button', class: 'w-row card', onclick: function () { pickOrigin(spotHit(sp)); } });
-      b.innerHTML = '<span class="tile sm t-c3"><i>' + icon('pin') + '</i></span><span><b></b><span></span></span>' + icon('next');
+      b.innerHTML = '<span class="tile sm t-c3"><i>' + icon('pin') + '</i></span><span class="tx"><b></b><span></span></span>' + icon('next');
       b.querySelector('b').textContent = spotLabel(sp);
-      b.querySelector('span span').textContent = sp[3] + '・' + sp[4];
+      b.querySelector('.tx span').textContent = sp[3] + '・' + sp[4];
       list.appendChild(el('li', {}, b));
     });
     if (!hits.length) list.appendChild(el('li', { class: 'empty' }, '內建地點沒有符合的，按鍵盤的搜尋用地名服務找找看。'));
@@ -845,7 +845,7 @@
       pickOrigin(hit);
     });
     var here = el('button', { type: 'button', class: 'w-here', onclick: function () { locate(false); } });
-    here.innerHTML = '<i>' + icon('locate') + '</i><span><b>使用目前位置</b><span>點一下，再要求一次定位權限</span></span>' + icon('next');
+    here.innerHTML = '<i>' + icon('locate') + '</i><span class="tx"><b>使用目前位置</b><span>點一下，再要求一次定位權限</span></span>' + icon('next');
     var pills = el('div', { class: 'pills' });
     ['台北車站', '西門', '中山', '市政府'].forEach(function (name) {
       var sp = SPOTS.filter(function (x) { return x[0] === name; })[0];
@@ -907,5 +907,12 @@
   /* ---------- 啟動 ---------- */
   buildSort();
   render();
-  locate(true);
+  // 展示用：網址加 ?at=緯度,經度,名稱 就直接以那個地點為起點，不問定位（錄 Demo 時不受瀏覽器定位權限影響）
+  var at = /[?&]at=(-?[\d.]+),(-?[\d.]+)(?:,([^&]*))?/.exec(location.search);
+  if (at) {
+    state.manual = { name: at[3] ? decodeURIComponent(at[3]) : '指定地點', lat: +at[1], lon: +at[2] };
+    renderMe();
+    map.setView([state.manual.lat, state.manual.lon], 16, { animate: false });
+    loadPlaces(state.manual);
+  } else locate(true);
 })();
