@@ -160,7 +160,7 @@
     if (!o) return;
     meMarker = L.marker([o.lat, o.lon], {
       icon: L.divIcon({ className: 'mk-wrap', html: '<span class="me"></span>', iconSize: [0, 0] }),
-      interactive: false, keyboard: false, title: state.user ? '你的位置' : '起點', zIndexOffset: 100
+      interactive: false, keyboard: false, title: state.user ? '你的位置' : '起點', zIndexOffset: 3000
     }).addTo(map);
   }
 
@@ -325,21 +325,24 @@
     var s = state.sums.get(p.id), st = statusOf(s);
     var tile = el('span', { class: 'tile' + (st ? ' t-' + st.tone : '') });
     tile.innerHTML = '<i>' + icon(kindIcon(p)) + '</i>';
-    var side;
-    if (st) {
-      var extra = (s.seat && s.seat !== 1 && s.cold ? CAL.SEAT_LABEL[s.seat] + '・' : '') + CAL.ageText(Date.now() - s.latest);
-      side = el('span', { class: 'side t-' + st.tone }, el('b', { class: 'st' }, st.text), el('span', { class: 'side-note' }, extra));
-    } else {
-      side = el('span', { class: 'side' }, el('span', { class: 'side-note' }, p.open == null ? '營業時間未知' : '尚無回報'));
-    }
     var label = p.name + (p.branch ? ' ' + p.branch : '') + '，' + p.typeLabel + '，步行 ' + CAL.walkMin(p.dist) + ' 分鐘，' + (s ? reportText(s) : '尚無回報') + (p.open == null ? '，營業時間未知' : '');
+    var sub = el('span', { class: 'sub' }, (p.branch || p.typeLabel) + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘');
+    if (st) {
+      // 有回報：店名與狀態同一行，副標整行不截斷，回報細節與營業時間標示放第三行
+      var extra = (s.seat && s.seat !== 1 && s.cold ? CAL.SEAT_LABEL[s.seat] + '・' : '') + CAL.ageText(Date.now() - s.latest) + (p.open == null ? '・營業時間未知' : '');
+      return el('li', {},
+        el('button', { type: 'button', class: 'row card has-st', 'aria-label': label, onclick: function () { openInfo(p.id); } },
+          tile,
+          el('span', { class: 't-' + st.tone },
+            el('span', { class: 'line1' }, el('span', { class: 'name' }, p.name), el('b', { class: 'st' }, st.text)),
+            sub,
+            el('span', { class: 'note side-note' }, extra))));
+    }
     return el('li', {},
       el('button', { type: 'button', class: 'row card', 'aria-label': label, onclick: function () { openInfo(p.id); } },
         tile,
-        el('span', {}, el('span', { class: 'name' }, p.name),
-          el('span', { class: 'sub' }, (p.branch || p.typeLabel) + '・步行 ' + CAL.walkMin(p.dist) + ' 分鐘'),
-          p.open == null && st ? el('span', { class: 'sub2' }, '營業時間未知') : null),
-        side));
+        el('span', {}, el('span', { class: 'name' }, p.name), sub),
+        el('span', { class: 'side' }, el('span', { class: 'side-note' }, p.open == null ? '營業時間未知' : '尚無回報'))));
   }
 
   function renderLoc(count) {

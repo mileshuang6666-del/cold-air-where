@@ -70,7 +70,7 @@ svg { display: block; }
 .map-wrap { position: absolute; inset: 0 0 calc(var(--sheet-h) - 36px) 0; background: #f7faff; }
 #map { position: absolute; inset: 0; background: #f7faff; }
 /* 標準 OSM 圖磚調成安靜的淺藍灰：去色、降對比、帶一點藍 */
-.leaflet-tile-pane { filter: grayscale(1) sepia(0.24) hue-rotate(180deg) saturate(1.3) contrast(0.7) brightness(1.2); }
+.leaflet-tile-pane { filter: grayscale(1) sepia(0.24) hue-rotate(180deg) saturate(1.3) contrast(0.5) brightness(1.36); }
 .leaflet-container { font-family: var(--font); }
 .leaflet-bottom { margin-bottom: 36px; }
 .leaflet-control-attribution { font-size: 10px; background: rgba(247, 250, 255, 0.85) !important; color: var(--ink-2); border-radius: 8px 0 0 0; }
@@ -123,7 +123,8 @@ svg { display: block; }
 }
 .mk-wrap:focus-visible .mk, .mk-wrap:focus-visible .dot { outline: 2px solid var(--blue-ink); outline-offset: 3px; }
 .dot { width: 28px; height: 28px; display: grid; place-items: center; }
-.dot::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--g, #b4bfd4); border: 2px solid #fff; box-shadow: 0 1px 2px #0a1f6b47; }
+.dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--g, #c2cbdd); border: 1.5px solid #fff; }
+.dot[class*='dot--']::before { border-width: 2px; box-shadow: 0 1px 2px #0a1f6b47; }
 .dot--c3 { --g: var(--c3-grad); } .dot--c2 { --g: var(--c2-grad); } .dot--c1 { --g: var(--c1-grad); } .dot--full { --g: var(--full-grad); }
 .dot[class*='dot--']::before { width: 13px; height: 13px; }
 .me { position: absolute; left: 0; top: 0; width: 44px; height: 44px; transform: translate(-50%, -50%); border-radius: 50%; background: #4880f733; display: grid; place-items: center; }
@@ -213,7 +214,12 @@ svg { display: block; }
 .t-c1 { --tb: var(--c1-bg); --tc: var(--c1); } .t-full { --tb: var(--full-bg); --tc: var(--full); }
 .row .name { display: block; font-size: 16px; font-weight: 700; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row .sub { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row .sub2 { display: block; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.row .line1 { display: flex; align-items: baseline; gap: 10px; }
+.row .line1 .name { flex: 1; min-width: 0; }
+.row .line1 .st { flex: none; }
+.row .note { display: block; margin-top: 3px; font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.row.has-st { grid-template-columns: 52px minmax(0, 1fr); padding-top: 12px; padding-bottom: 12px; }
+.row.has-st .sub { margin-top: 2px; }
 .row .side { display: grid; justify-items: end; gap: 6px; white-space: nowrap; }
 .row .st { font-size: 16px; font-weight: 900; line-height: 22px; color: var(--tc, var(--ink-3)); }
 .row .side-note { font-size: 12px; font-weight: 500; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -292,8 +298,15 @@ svg { display: block; }
 .official b { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; line-height: 19px; }
 .official span { font-size: 12px; font-weight: 500; color: var(--ink-3); white-space: nowrap; }
 .official.na svg { color: #b9c3d6; } .official.na b { color: var(--ink-2); }
-.hours { margin: 14px 4px 0; color: var(--ink-2); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-.i-actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 238fr) minmax(0, 110fr); gap: 10px; padding: 14px 16px calc(36px + env(safe-area-inset-bottom)); background: linear-gradient(#fff0, #fff 22%); }
+.hours { margin: 14px 4px 10px; color: var(--ink-2); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.i-actions { position: sticky; bottom: 0; z-index: 2; display: grid; grid-template-columns: minmax(0, 238fr) minmax(0, 110fr); gap: 10px; padding: 12px 16px max(18px, calc(10px + env(safe-area-inset-bottom))); background: #fff; }
+/* 按鈕列上緣的淡出，內容捲到後面時不會被硬切 */
+.i-actions::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 14px; background: linear-gradient(#fff0, #fff); pointer-events: none; }
+/* 螢幕較矮時把主視覺收短，讓官方資料卡完整露在按鈕列上方 */
+@media (max-height: 830px) {
+  .i-hero { height: 388px; }
+  .i-dial { top: 98px; }
+}
 
 /* 03 回報 */
 .r-page { position: relative; min-height: 100%; padding: 0 16px calc(28px + env(safe-area-inset-bottom)); overflow: hidden; background: linear-gradient(#6b9cff, #aecbff 45%, #fff) top / 100% 380px no-repeat #fff; }
