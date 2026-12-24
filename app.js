@@ -145,44 +145,97 @@
     }
     return pt;
   }
+  /* 地圖只畫目前排序的前幾名：主卡那一家（大標記）加清單最前面的幾家。其他地點不畫。 */
+  var MAP_MAX = 8, MK_GAP = 8;
+  /** 主卡：目前排序下的第一名（不含剛被回報客滿的） */
+  function topPlace(shown, sorted) {
+    return state.sort === 'best' ? CAL.nextBest(shown, [], state.sums)
+      : sorted.filter(function (p) { var x = state.sums.get(p.id); return !(x && x.seat === 1); })[0] || null;
+  }
+  function mapPicks() {
+    var shown = visiblePlaces(), sorted = CAL.sortPlaces(shown, state.sort, state.sums);
+    var top = topPlace(shown, sorted), sel = state.selected ? placeById(state.selected) : null;
+    var out = [], seen = {};
+    function add(p) { if (p && !seen[p.id] && out.length < MAP_MAX) { seen[p.id] = 1; out.push(p); } }
+    add(sel);                                                   // 點清單任何一列，那一家一定畫出來
+    if (state.view === 'next' && state.nextFrom) add(state.nextFrom); // 剛回報客滿的那家
+    add(top);
+    sorted.forEach(add);
+    return { list: out, featured: sel || top };
+  }
+  /** 把地圖移到看得到目前這幾家（和起點）的範圍：載入完成、切換排序時用。上方留給起點列。 */
+  function fitPicks() {
+    if (state.view !== 'list' || state.loading || state.error) return;
+    var pts = mapPicks().list.map(function (p) { return [p.lat, p.lon]; }), o = state.user || state.manual;
+    if (!pts.length) return;
+    if (o && CAL.distance(o, state.loadedCenter) < 700) pts.push([o.lat, o.lon]);
+    map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [36, 118], paddingBottomRight: [36, 44], maxZoom: 18, animate: !reduceMotion });
+  }
+  var groups = [];
   function renderMarkers() {
     pinLayer.clearLayers();
-    var W = 46, H = 46, tags = [], dots = [], items = [];
+    closePickMenu();
+    groups = [];
+    if (state.loading || state.error) return;
     var o = state.user || state.manual, mePt = null;
     if (o) { var mp = map.latLngToContainerPoint([o.lat, o.lon]); mePt = { x: mp.x, y: mp.y, r: 12 }; }
-    var list = CAL.sortPlaces(visiblePlaces(), 'best', state.sums);
-    // 選取中的排最前面，保證它拿到完整標記；其餘照綜合排序，重疊的退成色點
-    list.sort(function (a, b) { return (b.id === state.selected) - (a.id === state.selected); });
-    // 第一輪：決定哪些地點用完整標記。標記不壓住「我的位置」，太近就往外挪一點
-    list.forEach(function (p, rank) {
-      var s = state.sums.get(p.id), st = statusOf(s), sel = p.id === state.selected;
-      var raw = map.latLngToContainerPoint([p.lat, p.lon]), it = { p: p, st: st, sel: sel, rank: rank, raw: raw, pt: raw, tag: false };
-      if (st || sel) {
-        var r = sel ? 29 : 20, pt = mePt ? pushOut({ x: raw.x, y: raw.y }, r, [mePt], 3) : raw;
-        if (sel || !tags.some(function (q) { return Math.abs(q.x - pt.x) < W && Math.abs(q.y - pt.y) < H; })) { it.tag = true; it.pt = pt; tags.push({ x: pt.x, y: pt.y, r: r }); }
+    var picks = mapPicks(), feat = picks.featured;
+    // 依排名先後擺放；會跟排名較前的標記重疊的，收進那個標記（顯示 +N），不挪位置。
+    // 唯一的例外是「我的位置」：標記壓到它時往外挪到剛好不重疊，兩個才都看得到。
+    picks.list.forEach(function (p, rank) {
+      var big = feat && p.id === feat.id, r = big ? 29 : 20;
+      var raw = map.latLngToContainerPoint([p.lat, p.lon]);
+      var pt = mePt ? pushOut({ x: raw.x, y: raw.y }, r, [mePt], 3) : { x: raw.x, y: raw.y };
+      var home = null;
+      for (var i = 0; i < groups.length && !home; i++) {
+        var g = groups[i], dx = pt.x - g.x, dy = pt.y - g.y;
+        if (Math.sqrt(dx * dx + dy * dy) < r + g.r + MK_GAP) home = g;
+        // 大標記下方的店名牌也算它的範圍
+        else if (g.label && Math.abs(dx) < g.label / 2 + r + MK_GAP && dy > 0 && dy < g.r + 30 + r + MK_GAP) home = g;
       }
-      items.push(it);
+      if (home) { home.members.push(p); return; }
+      groups.push({ p: p, x: pt.x, y: pt.y, raw: raw, r: r, big: big, rank: rank, members: [], label: big ? Math.min(180, p.name.length * 13 + 22) : 0 });
     });
-    // 第二輪：有回報但被擠掉的地點用色點，挪到標記旁邊，每一個都看得到、點得到
-    items.forEach(function (it) {
-      if (it.tag || !it.st) return;
-      it.pt = pushOut({ x: it.raw.x, y: it.raw.y }, 7, (mePt ? [mePt] : []).concat(tags, dots), 2);
-      dots.push({ x: it.pt.x, y: it.pt.y, r: 7 });
-    });
-    items.forEach(function (it) {
-      var p = it.p, st = it.st, sel = it.sel, html;
-      var off = ' style="margin-left:' + (it.pt.x - it.raw.x).toFixed(1) + 'px;margin-top:' + (it.pt.y - it.raw.y).toFixed(1) + 'px"';
-      if (it.tag) html = '<span class="mk mk--' + (st ? st.tone : 'none') + (sel ? ' mk--sel' : '') + '"' + off + '>' + icon(st ? st.icon : kindIcon(p)) + (sel ? '<span class="mk-name"></span>' : '') + '</span>';
-      else html = '<span class="dot' + (st ? ' dot--' + st.tone : '') + '"' + (st ? off : '') + '></span>';
-      var title = p.name + '，' + (st ? st.text : '尚無回報');
+    groups.forEach(function (g) {
+      var p = g.p, st = statusOf(state.sums.get(p.id)), n = g.members.length;
+      var off = ' style="margin-left:' + (g.x - g.raw.x).toFixed(1) + 'px;margin-top:' + (g.y - g.raw.y).toFixed(1) + 'px"';
+      var html = '<span class="mk mk--' + (st ? st.tone : 'none') + (g.big ? ' mk--sel' : '') + '"' + off + '>' + icon(st ? st.icon : kindIcon(p)) +
+        (n ? '<span class="mk-more">+' + n + '</span>' : '') + (g.big ? '<span class="mk-name"></span>' : '') + '</span>';
+      var title = p.name + '，' + (st ? st.text : '尚無回報') + (n ? '，這裡還有 ' + n + ' 家，點一下展開' : '');
       // Leaflet 的疊放順序會加上畫面 y 座標，所以各層之間要拉開夠大的差距
       var m = L.marker([p.lat, p.lon], {
         icon: L.divIcon({ className: 'mk-wrap' + (st ? ' has-report' : ''), html: html, iconSize: [0, 0] }),
-        title: title, alt: title, keyboard: true, zIndexOffset: sel ? 8000 : it.tag ? 4000 - it.rank : st ? 6000 : 0
-      }).on('click', function () { openInfo(p.id); }).addTo(pinLayer);
-      if (m.getElement()) m.getElement().dataset.id = p.id;
-      if (sel) { var n = m.getElement() && m.getElement().querySelector('.mk-name'); if (n) n.textContent = p.name; }
+        title: title, alt: title, keyboard: true, zIndexOffset: g.big ? 8000 : 4000 - g.rank * 10
+      }).on('click', function () { if (g.members.length) expandGroup(g); else openInfo(p.id); }).addTo(pinLayer);
+      var e = m.getElement();
+      if (e) { e.dataset.id = p.id; e.dataset.members = g.members.map(function (x) { return x.id; }).join(','); }
+      if (g.big && e) { var nm = e.querySelector('.mk-name'); if (nm) nm.textContent = p.name; }
     });
+  }
+  /** 點有 +N 的標記：放大到能分開；已經放到最大還分不開，就列出來讓人選。 */
+  function expandGroup(g) {
+    var all = [g.p].concat(g.members), z = map.getZoom(), max = map.getMaxZoom();
+    if (z >= max) { openPickMenu(all); return; }
+    var b = L.latLngBounds(all.map(function (p) { return [p.lat, p.lon]; }));
+    var fit = map.getBoundsZoom(b, false, L.point(90, 150));
+    var target = Math.min(max, Math.max(isFinite(fit) ? fit : max, z + 1));
+    var c = b.getCenter();
+    if (reduceMotion) map.setView(c, target, { animate: false }); else map.flyTo(c, target, { duration: 0.5 });
+  }
+  function closePickMenu() { var m = $('#pick-menu'); if (m) m.remove(); }
+  function openPickMenu(list) {
+    closePickMenu();
+    var box = el('div', { class: 'pick-menu', id: 'pick-menu', role: 'dialog', 'aria-label': '同一個位置的地點' },
+      el('div', { class: 'pick-head' }, el('b', {}, '這裡有 ' + list.length + ' 家'),
+        el('button', { type: 'button', class: 'pick-close', 'aria-label': '關閉', onclick: closePickMenu }, '關閉')));
+    list.forEach(function (p) {
+      var st = statusOf(state.sums.get(p.id));
+      box.appendChild(el('button', { type: 'button', class: 'pick-row', 'data-id': p.id, onclick: function () { closePickMenu(); openInfo(p.id); } },
+        el('span', { class: 'pick-name' }, p.name + (p.branch ? ' ' + p.branch : '')),
+        el('span', { class: 'pick-st' + (st ? ' t-' + st.tone : '') }, st ? st.text : '尚無回報')));
+    });
+    $('.map-wrap').appendChild(box);
+    box.querySelector('.pick-row').focus({ preventScroll: true });
   }
 
   function renderMe() {
@@ -315,7 +368,7 @@
     SORTS.forEach(function (s) {
       var input = el('input', { type: 'radio', name: 'sort', value: s[0], id: 'sort-' + s[0] });
       if (s[0] === state.sort) input.checked = true;
-      input.addEventListener('change', function () { state.sort = s[0]; render(); });
+      input.addEventListener('change', function () { state.sort = s[0]; render(); fitPicks(); });
       box.appendChild(el('label', { for: 'sort-' + s[0] }, input, el('span', {}, s[1])));
     });
   }
@@ -437,8 +490,7 @@
       rows.appendChild(el('li', { class: 'empty' }, el('strong', {}, '這個範圍找不到營業中的咖啡廳或便利商店'), '把地圖移到別的地方，再按「搜尋這個區域」。'));
     }
     // 主卡：目前排序下的第一名（不含剛被回報客滿的）；標題跟著排序走，清單不重複主卡那一家
-    var top = state.sort === 'best' ? CAL.nextBest(shown, [], state.sums)
-      : sorted.filter(function (p) { var x = state.sums.get(p.id); return !(x && x.seat === 1); })[0] || null;
+    var top = topPlace(shown, sorted);
     var topS = top && state.sums.get(top.id), topSt = statusOf(topS);
     var title = !top ? '附近沒有地點' : !topSt ? '離你最近'
       : state.sort === 'cold' ? (topS.cold ? '現在最冷' : '離你最近')
@@ -684,6 +736,7 @@
       Store.add({ id: 'demo' + i + now.toString(36), placeId: p.id, cold: pats[i][0], seat: pats[i][1], t: now - (i * 7 + 3) * 60000, demo: true });
     });
     render();
+    fitPicks();
   }
 
   /* ---------- 渲染 ---------- */
@@ -812,6 +865,7 @@
     }
     clearInterval(slow);
     render();
+    fitPicks();
     updateSearchHere();
     checkArrival();
   }
@@ -978,7 +1032,8 @@
     searchBtn.hidden = !(state.view === 'list' && !state.loading && CAL.distance({ lat: c.lat, lon: c.lng }, state.loadedCenter) > 350);
   }
   map.on('moveend', updateSearchHere);
-  map.on('zoomend', renderMarkers);
+  map.on('moveend', renderMarkers);
+  map.on('movestart', closePickMenu);
   searchBtn.addEventListener('click', function () {
     var c = map.getCenter();
     searchBtn.hidden = true;

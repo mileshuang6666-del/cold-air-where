@@ -32,17 +32,35 @@ var card=document.querySelector('#hero .hero');
 ['.hero-sub','.hero-age','.hero-chip'].forEach(function(sel){var e=card.querySelector(sel);if(!e)return;var b=e.getBoundingClientRect(),cs=getComputedStyle(e),fg=rgb(cs.color),pad=rgb(cs.backgroundColor),worst=99;
   [[b.left,b.top],[b.right,b.top],[b.left,b.bottom],[b.right,b.bottom]].forEach(function(pt){var bg=heroBg(card,pt[0],pt[1]);if(pad.a>0)bg=over(pad,bg);worst=Math.min(worst,cr(fg,bg))});res[sel]=worst});
 Object.keys(res).forEach(function(k){res[k]=Math.round(res[k]*100)/100});return res})()'''
-# 每個有回報的地點都點得到；我的位置點不被標記蓋住
-MARKER_JS=r'''(function(){
-var wrap=document.querySelector('.map-wrap').getBoundingClientRect(),bar=document.querySelector('#topbar').getBoundingClientRect(),sheet=document.querySelector('#sheet').getBoundingClientRect();
-var bad=[],n=0;
-document.querySelectorAll('.leaflet-marker-icon.has-report').forEach(function(w){var e=w.querySelector('.mk,.dot'),r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
-  if(y<bar.bottom+4||y>sheet.top-4||x<4||x>wrap.right-4)return; n++;
+# 地圖標記：數量不超過上限、互不重疊、點下去命中自己、我的位置點不被蓋住；ids 是畫出來的（含收進 +N 的）
+MAP_MAX=8
+MARKER_JS=r"""(function(){
+var bar=document.querySelector('#topbar').getBoundingClientRect(),sheet=document.querySelector('#sheet').getBoundingClientRect(),W=innerWidth;
+var bad=[],n=0,ids=[],heads=[],circles=[],overlap=[],plus=0;
+document.querySelectorAll('.leaflet-marker-icon.mk-wrap').forEach(function(w){var e=w.querySelector('.mk');if(!e)return;
+  var r=e.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,mem=w.dataset.members?w.dataset.members.split(','):[];
+  heads.push(w.dataset.id);ids.push(w.dataset.id);ids=ids.concat(mem);
+  var b=e.querySelector('.mk-more');if((b?parseInt(b.textContent.slice(1),10):0)!==mem.length)bad.push('badge '+w.dataset.id);plus+=mem.length;
+  circles.push({id:w.dataset.id,x:x,y:y,r:r.width/2});
+  var top=document.querySelector('#topbar').offsetParent?bar.bottom:0;
+  if(y<top+4||y>sheet.top-4||x<4||x>W-4)return; n++;
   var hit=document.elementFromPoint(x,y); if(!hit||!w.contains(hit)) bad.push(w.dataset.id+' -> '+(hit&&(hit.closest('.leaflet-marker-icon')||hit).className))});
+for(var i=0;i<circles.length;i++)for(var j=i+1;j<circles.length;j++){var a=circles[i],c=circles[j];if(Math.hypot(a.x-c.x,a.y-c.y)<a.r+c.r)overlap.push(a.id+'x'+c.id)}
 var me=document.querySelector('.me'),meBad=[];
 if(me){var m=me.getBoundingClientRect(),mx=m.left+m.width/2,my=m.top+m.height/2;
-  document.querySelectorAll('.mk').forEach(function(e){var r=e.getBoundingClientRect(),d=Math.hypot(r.left+r.width/2-mx,r.top+r.height/2-my);if(d<r.width/2+12)meBad.push(Math.round(d)+'<'+(r.width/2+12))})}
-return {checked:n,bad:bad,me:!!me,meBad:meBad}})()'''
+  circles.forEach(function(c){var d=Math.hypot(c.x-mx,c.y-my);if(d<c.r+12)meBad.push(c.id+' '+Math.round(d)+'<'+(c.r+12))})}
+var sel=document.querySelector('.mk--sel');
+return {checked:n,bad:bad,me:!!me,meBad:meBad,heads:heads,ids:ids,overlap:overlap,plus:plus,dots:document.querySelectorAll('.leaflet-marker-icon .dot').length,
+  sel:sel?sel.closest('.leaflet-marker-icon').dataset.id:null,zoom:null}})()"""
+# 清單目前的順序：主卡那一家加清單各列
+ORDER_JS="[document.querySelector('#hero .hero').dataset.id].concat([].map.call(document.querySelectorAll('#rows .row'),function(r){return r.dataset.id}))"
+def check_map(pg,label,want=None):
+    time.sleep(.9)
+    mk=pg.evaluate(MARKER_JS)
+    assert len(mk['ids'])<=MAP_MAX and len(set(mk['ids']))==len(mk['ids']),(label,'too many or dup',mk['ids'])
+    assert not mk['bad'] and not mk['overlap'] and not mk['meBad'] and mk['dots']==0,(label,mk)
+    if want is not None: assert set(mk['ids'])==set(want),(label,'map != list top',mk['ids'],want)
+    return mk
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox'])
     ctx=b.new_context(viewport={'width':390,'height':844},geolocation={'latitude':25.0478,'longitude':121.517},permissions=['geolocation'],timezone_id='Asia/Taipei')
@@ -148,7 +166,6 @@ with sync_playwright() as p:
     hit=[r for r in rows if r.startswith(full_name)]
     assert hit and '客滿' in hit[0] and all('客滿' in r for r in rows[rows.index(hit[0]):]),('full not applied',rows)
     assert pg.inner_text('#hero .hero-name')!=full_name or len(rows)==0
-    assert pg.locator('.mk--full, .dot--full').count()>=1,'map marker not full'
     out.append('after cannot-enter: '+hit[0]+' (第 '+str(rows.index(hit[0])+1)+'/'+str(len(rows))+'，後面只剩客滿的)')
     # 清單不可橫向破版；同名分店要帶分店或路名
     ov=noflow('#view-list')
@@ -244,15 +261,73 @@ with sync_playwright() as p:
         load_txt=p3.inner_text('#loading'); assert '測試點' in load_txt and '最多再等' in load_txt and p3.is_visible('#loading .bar'),load_txt
         p3.wait_for_selector('#hero .hero',timeout=10000)
         p3.click('text=載入範例回報'); time.sleep(.4)
-        mk=p3.evaluate(MARKER_JS)
-        assert mk['checked']>=8 and not mk['bad'] and mk['me'] and not mk['meBad'],(vp,mk)
+        order=p3.evaluate(ORDER_JS)
+        mk=check_map(p3,'cluster %d'%vp[0],order[:MAP_MAX])
+        assert mk['me'] and mk['plus']>=1,(vp,mk)
         cut=p3.evaluate("[].filter.call(document.querySelectorAll('#rows .sub'),function(s){var b=s.querySelector('.sub-b');return b.getBoundingClientRect().right>s.parentNode.getBoundingClientRect().right+1||b.scrollWidth>b.clientWidth+1}).length")
         assert cut==0,('walk time cut',vp,cut)
         ov=p3.evaluate("[document.querySelector('#view-list').scrollWidth,document.querySelector('#view-list').clientWidth]"); assert ov[0]<=ov[1],ov
         p3.screenshot(path='/tmp/5_cluster_%d.png'%vp[0])
         assert not errs3,errs3
-        out.append('cluster %dx%d: %d 個有回報的標記都點得到，我的位置沒被蓋住；載入提示：%s'%(vp[0],vp[1],mk['checked'],load_txt.replace('\n',' / ')[:60]))
+        out.append('cluster %dx%d: 地圖畫 %d 家（%d 個標記、收進 +N 的 %d 家），互不重疊、都點得到，我的位置沒被蓋住；載入提示：%s'%(vp[0],vp[1],len(mk['ids']),len(mk['heads']),mk['plus'],load_txt.replace('\n',' / ')[:60]))
         ctx3.close()
+    # 密集情況：同一個路口 15 家（其中 3 家在同一個點），外圍再放 9 家
+    dn=[]
+    for i in range(15):
+        same=i>=12
+        dn.append({'type':'node','id':300+i,'lat':25.0478+(0.00012 if same else 0.00005*(i%4-1.5)),'lon':121.517+(0.00030 if same else 0.00005*(i//4-1)),'tags':{'name':'路口%d'%i,'amenity':'cafe','opening_hours':'24/7'}})
+    for i in range(9):
+        dn.append({'type':'node','id':400+i,'lat':25.0478+0.0011*((i%3)-1)+0.0003,'lon':121.517+0.0012*((i//3)-1)+0.0004,'tags':{'name':'外圍%d'%i,'shop':'convenience','opening_hours':'24/7'}})
+    fake5=json.dumps({'elements':dn})
+    ctx5=b.new_context(viewport={'width':375,'height':812},timezone_id='Asia/Taipei')
+    p5=ctx5.new_page(); errs5=[]; p5.on('pageerror',lambda e:errs5.append(str(e)))
+    p5.route('**/api/interpreter',lambda r:r.fulfill(status=200,content_type='application/json',body=fake5))
+    p5.route('**/data/**',lambda r:r.fulfill(status=404,body=''))
+    p5.route('**/tile.openstreetmap.org/**',lambda r:r.fulfill(status=204,body=''))
+    p5.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(status=200,content_type='text/css',body=''))
+    p5.goto('http://127.0.0.1:8765/index.html?at=25.0478,121.517,%E6%B8%AC%E8%A9%A6%E8%B7%AF%E5%8F%A3')
+    p5.wait_for_selector('#hero .hero',timeout=25000)
+    total=p5.locator('#rows .row').count()+1; assert total==24,total
+    # 沒有回報時：地圖只畫前 8 家，用中性標記
+    mk=check_map(p5,'dense none',p5.evaluate(ORDER_JS)[:MAP_MAX]); assert p5.locator('.mk--none').count()==len(mk['heads'])
+    p5.click('text=載入範例回報')
+    seen={}
+    for key in ('best','cold','enter','near'):
+        p5.click('label[for=sort-%s]'%key)
+        order=p5.evaluate(ORDER_JS)
+        mk=check_map(p5,'dense '+key,order[:MAP_MAX])
+        assert mk['sel']==order[0],('hero is not the big marker',key,mk['sel'],order[0])
+        seen[key]=tuple(sorted(mk['ids']))
+        if key=='best': p5.screenshot(path='/home/claude/map-dense-375.png')
+    assert len(set(seen.values()))>=2,('map does not follow sort',seen)
+    out.append('dense: 24 家只畫 %d 家；四種排序地圖都等於主卡加清單前幾名，共 %d 種不同組合'%(MAP_MAX,len(set(seen.values()))))
+    # 點有 +N 的標記：放大；放到最大還分不開就列出來選
+    p5.click('label[for=sort-best]'); mk=check_map(p5,'dense best again')
+    steps=0; menu=False
+    for _ in range(8):
+        g=p5.locator('.leaflet-marker-icon.mk-wrap:has(.mk-more)')
+        if g.count()==0: break
+        box=g.first.locator('.mk').bounding_box(); p5.mouse.click(box['x']+box['width']/2,box['y']+box['height']/2); steps+=1
+        time.sleep(1.1)
+        if p5.locator('#pick-menu').count(): menu=True; break
+        mk=check_map(p5,'dense zoom %d'%steps)
+    assert steps>=1,'no group to expand'
+    assert menu,'同一個點的幾家放到最大也分不開，應該要出現選單'
+    n_pick=p5.locator('#pick-menu .pick-row').count(); assert n_pick>=2,n_pick
+    p5.screenshot(path='/home/claude/map-dense-menu-375.png')
+    pick_name=p5.locator('#pick-menu .pick-row .pick-name').first.inner_text()
+    p5.locator('#pick-menu .pick-row').first.click(); p5.wait_for_selector('#view-info:not([hidden])')
+    assert p5.inner_text('#view-info .place-name')==pick_name
+    out.append('dense expand: 點 +N 放大 %d 次後出現選單（%d 家），選「%s」開到它的地點資訊'%(steps,n_pick,pick_name))
+    # 點清單裡不在前幾名的一列：那一家要變成地圖上的選取標記
+    p5.click('#view-info [aria-label=回到清單]')
+    p5.wait_for_selector('#view-list:not([hidden])')
+    last=p5.locator('#rows .row').last; last_id=last.get_attribute('data-id'); last.scroll_into_view_if_needed(); last.click()
+    p5.wait_for_selector('#view-info:not([hidden])'); time.sleep(.9)
+    mk=p5.evaluate(MARKER_JS); assert mk['sel']==last_id and len(mk['ids'])<=MAP_MAX,(mk['sel'],last_id)
+    assert not errs5,errs5
+    out.append('list row -> map: 清單最後一列（%s）點下去就是地圖上的選取標記'%last_id)
+    ctx5.close()
     # 即時查詢失敗：說明原因，給「再試一次／改選其他地點」
     ctx4=b.new_context(viewport={'width':375,'height':812},timezone_id='Asia/Taipei')
     p4=ctx4.new_page(); errs4=[]; p4.on('pageerror',lambda e:errs4.append(str(e)))

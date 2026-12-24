@@ -121,6 +121,26 @@ svg { display: block; }
   background: #fff; color: var(--ink); font-size: 12px; font-weight: 700; line-height: 24px; white-space: nowrap;
   box-shadow: 0 2px 6px #0a1f6b29; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
 }
+/* 收進這個標記的其他地點數量 */
+.mk-more {
+  position: absolute; right: -6px; top: -6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; box-sizing: border-box;
+  background: var(--ink); color: #fff; border: 2px solid #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center;
+  box-shadow: 0 1px 3px #0a1f6b47; font-variant-numeric: tabular-nums;
+}
+/* 放到最大還分不開時，列出同一個位置的地點 */
+.pick-menu {
+  position: absolute; z-index: 1100; left: 16px; right: 16px; top: var(--top); max-height: calc(100% - var(--top) - 20px); overflow: auto;
+  background: #fff; border-radius: 22px; padding: 6px 8px 8px; box-shadow: 0 8px 24px #0a1f6b33; border: 1.5px solid var(--line, #d6e3fb);
+}
+.pick-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 4px; color: var(--ink); font-size: 15px; }
+.pick-close { min-height: 44px; padding: 0 10px; border: 0; background: none; color: var(--blue-ink); font: inherit; font-weight: 700; }
+.pick-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 48px; padding: 0 10px;
+  border: 0; border-top: 1px solid #e6edf9; background: none; font: inherit; text-align: left; color: var(--ink);
+}
+.pick-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-st { flex: none; font-size: 14px; font-weight: 700; color: var(--tc, var(--ink-3)); }
+.app:not([data-view='list']) .pick-menu { display: none; }
 .mk-wrap:focus-visible .mk, .mk-wrap:focus-visible .dot { outline: 2px solid var(--blue-ink); outline-offset: 3px; }
 .dot { width: 28px; height: 28px; display: grid; place-items: center; }
 .dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--g, #c2cbdd); border: 1.5px solid #fff; }
